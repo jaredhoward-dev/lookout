@@ -1,8 +1,27 @@
+import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-	plugins: [sveltekit()],
+	plugins: [
+		// SvelteKit 3 takes its config here; it no longer reads `svelte.config.js`.
+		//
+		// Static only — no SSR, no Node server. `src/routes/+layout.ts` turns SSR
+		// off for every route, and the adapter emits `index.html` as an SPA
+		// fallback, which is what S3 + CloudFront serves for any path that isn't a
+		// real object.
+		//
+		// A server render would be worse than useless here: every page is behind
+		// Supabase auth, so there is nothing to render before the session is known.
+		sveltekit({
+			preprocess: vitePreprocess(),
+			adapter: adapter({
+				fallback: 'index.html',
+				precompress: false
+			})
+		})
+	],
 
 	// 7777 is this project's web port (docs/STACK.md). strictPort so a second
 	// instance fails loudly instead of silently landing on 7778 — a dev server

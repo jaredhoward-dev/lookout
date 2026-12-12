@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
-import { devUserEmail, devUserPassword, supabaseUrl } from '$lib/config/env';
-import { supabase } from '$lib/supabase/client';
+import { devUserEmail, devUserPassword, supabaseUrl } from '#lib/config/env.ts';
+import { supabase } from '#lib/supabase/client.ts';
 import { shouldAutoLogin } from './dev-auto-login';
 
 /**

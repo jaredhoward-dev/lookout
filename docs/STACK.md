@@ -12,7 +12,7 @@ repo (one subdir per project), never here.
 - **apps/backend/** — Supabase: Postgres 17, Auth, Deno Edge Functions. Local
   stack on ports `54421`–`54429`.
 - **apps/mobile/** — Flutter (Android + iOS), Dart workspace member.
-- **apps/web/** — SvelteKit 5 static (`adapter-static`). Dev port `7777`.
+- **apps/web/** — SvelteKit 3 (Svelte 5) static (`adapter-static`). Dev port `7777`.
   See "The web app" at the end of this file.
 - **infra/** — Terraform: S3 + CloudFront + Route 53 + ACM + GitHub OIDC.
   *Not yet scaffolded.*
@@ -182,7 +182,7 @@ pointed at production must never send a hardcoded credential.
 
 ## The web app
 
-`apps/web/` is a SvelteKit 5 (runes) SPA built with `adapter-static` — the same
+`apps/web/` is a SvelteKit 3 (Svelte 5 runes) SPA built with `adapter-static` — the same
 laptop-first stack as everything else here, and the shape S3 + CloudFront wants.
 
 ```bash
@@ -205,10 +205,16 @@ as `dev-run-mobile.sh` does for its `--dart-define`. The committed
 `apps/web/.env.development` holds only the non-sensitive URL. A committed `.env`
 would put a key in git; a gitignored one would be missing on a fresh clone.
 
-`src/lib/config/env.ts` reads `$env/dynamic/public` rather than
-`$env/static/public` on purpose: the static form is a *compile error* when a
-variable is absent, which would make `pnpm check:web` depend on a running
-Supabase stack.
+SvelteKit 3 only exposes environment variables that `src/env.ts` declares
+(`defineEnvVars`); `src/lib/config/env.ts` reads them from `$app/env/public` and
+supplies the local-stack defaults. They are declared optional and not `static`
+on purpose: a required or build-time variable would make `pnpm check:web` depend
+on a running Supabase stack. A new variable needs a line in `src/env.ts` first.
+
+SvelteKit's own config (adapter, preprocess) lives in the `sveltekit(...)` call
+in `vite.config.ts`; SvelteKit 3 does not read a `svelte.config.js`. Imports from
+`src/lib` use the `#lib/…` subpath import declared in `apps/web/package.json`,
+with the file extension (`#lib/core/json.ts`); `$lib` no longer exists.
 
 **Dev auto-login is gated on the host, not the build flag.**
 `src/lib/auth/dev-auto-login.ts` is a port of `core/dev_auto_login.dart`, down to

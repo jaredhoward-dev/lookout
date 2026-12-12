@@ -1,5 +1,5 @@
-import { supabaseAnonKey, supabaseUrl } from '$lib/config/env';
-import { supabase } from '$lib/supabase/client';
+import { supabaseAnonKey, supabaseUrl } from '#lib/config/env.ts';
+import { supabase } from '#lib/supabase/client.ts';
 
 /** A row the adapter deliberately did not import, and why. */
 export interface SkippedRow {

@@ -59,7 +59,7 @@ pnpm check           # typecheck, analyze, format, drift guards
 
 ```
 apps/backend/    Supabase — Postgres, Auth, Deno edge functions
-apps/web/        SvelteKit 5 static SPA (dev port 7777)
+apps/web/        SvelteKit 3 (Svelte 5) static SPA (dev port 7777)
 apps/mobile/     Flutter (Android + iOS)
 infra/           Terraform — S3 + CloudFront + Route 53 + OIDC
 bin/, scripts/   dev loop, structure guards
