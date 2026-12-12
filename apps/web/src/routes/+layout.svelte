@@ -2,8 +2,8 @@
 	import type { Session } from '@supabase/supabase-js';
 	import { onMount, type Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { resolveSession, signIn, signOut } from '$lib/auth/session';
-	import { isConfigured } from '$lib/supabase/client';
+	import { resolveSession, signIn, signOut } from '#lib/auth/session.ts';
+	import { isConfigured } from '#lib/supabase/client.ts';
 	import '../app.css';
 
 	let { children }: { children: Snippet } = $props();

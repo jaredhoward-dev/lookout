@@ -1,5 +1,5 @@
-import { asDateOrNull, asIntOrNull, asString } from '$lib/core/json';
-import type { Row } from '$lib/portfolio/models';
+import { asDateOrNull, asIntOrNull, asString } from '#lib/core/json.ts';
+import type { Row } from '#lib/portfolio/models.ts';
 
 /**
  * A written investment thesis. Append-only: superseding writes a new row and

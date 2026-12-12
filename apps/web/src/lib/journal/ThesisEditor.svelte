@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { supersedeThesis } from '$lib/portfolio/repository';
+	import { supersedeThesis } from '#lib/portfolio/repository.ts';
 	import type { Thesis } from './models';
 
 	interface Props {

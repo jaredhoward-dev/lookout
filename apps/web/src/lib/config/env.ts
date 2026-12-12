@@ -1,4 +1,4 @@
-import { env } from '$env/dynamic/public';
+import * as env from '$app/env/public';
 
 /**
  * Runtime configuration.
@@ -9,9 +9,9 @@ import { env } from '$env/dynamic/public';
  * environment, so nothing key-shaped is ever written to a tracked file. A
  * production build gets it from the deploy pipeline the same way.
  *
- * `$env/dynamic/public` rather than `$env/static/public` deliberately: the static
- * form is a compile error when a variable is absent, which would make
- * `pnpm check:web` depend on a running Supabase stack.
+ * The variables are declared in `src/env.ts` as optional and not `static`
+ * deliberately: a required or build-time variable would make `pnpm check:web`
+ * depend on a running Supabase stack.
  */
 
 /** Loopback by default so a fresh clone targets the local stack. */

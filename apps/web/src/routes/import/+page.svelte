@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { importTransactions, type ImportResult, type ImportSource } from '$lib/ingest/import-client';
-	import EmptyState from '$lib/ui/EmptyState.svelte';
-	import SectionHeader from '$lib/ui/SectionHeader.svelte';
-	import StatTile from '$lib/ui/StatTile.svelte';
+	import { importTransactions, type ImportResult, type ImportSource } from '#lib/ingest/import-client.ts';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import StatTile from '#lib/ui/StatTile.svelte';
 
 	const source: ImportSource = 'robinhood-csv';
 

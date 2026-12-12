@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { formatMoney, formatShares, formatSignedMoney } from '$lib/core/formatting';
-	import { type Position } from '$lib/portfolio/models';
-	import { fetchPositions } from '$lib/portfolio/repository';
-	import { partition, summarize } from '$lib/portfolio/summary';
-	import EmptyState from '$lib/ui/EmptyState.svelte';
-	import ErrorState from '$lib/ui/ErrorState.svelte';
-	import SectionHeader from '$lib/ui/SectionHeader.svelte';
-	import StatTile from '$lib/ui/StatTile.svelte';
+	import { formatMoney, formatShares, formatSignedMoney } from '#lib/core/formatting.ts';
+	import { type Position } from '#lib/portfolio/models.ts';
+	import { fetchPositions } from '#lib/portfolio/repository.ts';
+	import { partition, summarize } from '#lib/portfolio/summary.ts';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import StatTile from '#lib/ui/StatTile.svelte';
 
 	let load = $state(fetchPositions());
 

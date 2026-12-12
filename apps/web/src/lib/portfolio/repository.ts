@@ -1,5 +1,5 @@
-import { parseNote, parseThesis, type Note, type Thesis } from '$lib/journal/models';
-import { supabase } from '$lib/supabase/client';
+import { parseNote, parseThesis, type Note, type Thesis } from '#lib/journal/models.ts';
+import { supabase } from '#lib/supabase/client.ts';
 import {
 	parsePosition,
 	parsePositionLot,

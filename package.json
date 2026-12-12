@@ -32,7 +32,7 @@
     "check:mobile": "bash scripts/check-mobile.sh",
     "//-- gen --": "Regenerate database.types.ts from the live local schema. Commit the result.",
     "gen:types": "pnpm -C apps/backend gen:types",
-    "//-- web --": "SvelteKit 5 static SPA on port 7777. dev:run:web needs dev:core up first \u2014 it reads the publishable key from `supabase status` and never writes it to a file.",
+    "//-- web --": "SvelteKit 3 (Svelte 5) static SPA on port 7777. dev:run:web needs dev:core up first \u2014 it reads the publishable key from `supabase status` and never writes it to a file.",
     "dev:run:web": "bash bin/dev-run-web.sh",
     "build:web": "pnpm -C apps/web build",
     "check:web": "pnpm -C apps/web check",

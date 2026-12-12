@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { formatDate, formatMoney, formatShares, formatSignedMoney } from '$lib/core/formatting';
-	import ThesisEditor from '$lib/journal/ThesisEditor.svelte';
-	import { isLive, type Note, type Thesis } from '$lib/journal/models';
-	import { lotCostBasis, type Position, type PositionLot } from '$lib/portfolio/models';
+	import { formatDate, formatMoney, formatShares, formatSignedMoney } from '#lib/core/formatting.ts';
+	import ThesisEditor from '#lib/journal/ThesisEditor.svelte';
+	import { isLive, type Note, type Thesis } from '#lib/journal/models.ts';
+	import { lotCostBasis, type Position, type PositionLot } from '#lib/portfolio/models.ts';
 	import {
 		addNote,
 		fetchLots,
 		fetchNotes,
 		fetchPosition,
 		fetchTheses
-	} from '$lib/portfolio/repository';
-	import EmptyState from '$lib/ui/EmptyState.svelte';
-	import ErrorState from '$lib/ui/ErrorState.svelte';
-	import SectionHeader from '$lib/ui/SectionHeader.svelte';
-	import StatTile from '$lib/ui/StatTile.svelte';
+	} from '#lib/portfolio/repository.ts';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import StatTile from '#lib/ui/StatTile.svelte';
 
 	interface Detail {
 		position: Position | null;

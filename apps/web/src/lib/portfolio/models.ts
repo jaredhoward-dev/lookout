@@ -1,6 +1,6 @@
-import { asDateOrNull, asNumber, asNumberOrNull, asString } from '$lib/core/json';
+import { asDateOrNull, asNumber, asNumberOrNull, asString } from '#lib/core/json.ts';
 
-/** An untyped PostgREST row. Every field is read through `$lib/core/json`. */
+/** An untyped PostgREST row. Every field is read through `#lib/core/json.ts`. */
 export type Row = Record<string, unknown>;
 
 /** A holding, derived from the ledger by recompute_positions(). */
