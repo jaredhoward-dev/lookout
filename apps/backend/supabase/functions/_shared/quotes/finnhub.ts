@@ -19,12 +19,19 @@ const DEFAULT_BASE_URL = "https://finnhub.io/api/v1";
 /** 60 calls/min is one per second; the extra 100ms absorbs clock skew. */
 const DEFAULT_MIN_INTERVAL_MS = 1_100;
 
+/**
+ * The walk is serial and nothing is written until it ends, so one request that
+ * never answers would cost every symbol its refresh.
+ */
+const DEFAULT_TIMEOUT_MS = 10_000;
+
 export interface FinnhubQuoteProviderOptions {
   apiKey: string;
   /** Injected in tests. */
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   minIntervalMs?: number;
+  timeoutMs?: number;
   baseUrl?: string;
 }
 
@@ -42,6 +49,7 @@ export class FinnhubQuoteProvider implements QuoteProvider {
   readonly #fetch: typeof fetch;
   readonly #sleep: (ms: number) => Promise<void>;
   readonly #minIntervalMs: number;
+  readonly #timeoutMs: number;
   readonly #baseUrl: string;
 
   constructor(options: FinnhubQuoteProviderOptions) {
@@ -50,6 +58,7 @@ export class FinnhubQuoteProvider implements QuoteProvider {
     this.#fetch = options.fetchImpl ?? fetch;
     this.#sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.#minIntervalMs = options.minIntervalMs ?? DEFAULT_MIN_INTERVAL_MS;
+    this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.#baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
   }
 
@@ -83,6 +92,7 @@ export class FinnhubQuoteProvider implements QuoteProvider {
     const url = `${this.#baseUrl}/quote?symbol=${encodeURIComponent(symbol)}`;
     const response = await this.#fetch(url, {
       headers: { "X-Finnhub-Token": this.#apiKey, Accept: "application/json" },
+      signal: AbortSignal.timeout(this.#timeoutMs),
     });
 
     if (response.status === 429) {

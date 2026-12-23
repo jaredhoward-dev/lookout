@@ -552,7 +552,9 @@ POST /functions/v1/deliver-alerts   → { claimed, delivered, alreadyDelivered, 
 - **Finnhub's free tier is 60 calls a minute, which only holds if you space
   them.** The provider walks symbols serially with a minimum interval rather than
   firing them in parallel, and the key travels in an `X-Finnhub-Token` header so
-  it never lands in a URL that some log keeps.
+  it never lands in a URL that some log keeps. Each call times out after ten
+  seconds and is reported as that symbol's failure: nothing is written until the
+  walk ends, so one hung request would otherwise cost every symbol its refresh.
 - **A named provider with a missing key is an error, not a fallback.** Quietly
   serving stub prices to a live portfolio — and firing real alerts off them — is
   worse than a refresh that refuses to run.
