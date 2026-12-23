@@ -39,16 +39,40 @@ export function parseRss(xml) {
   }));
 }
 
-/** HTML to readable text, one blank line between blocks. */
+const DROPPED = new Set(["script", "style", "head", "nav", "noscript"]);
+const BLOCKS = new Set([
+  "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "tr", "table",
+  "blockquote", "section", "article",
+]);
+
+/**
+ * HTML to readable text, one blank line between blocks.
+ *
+ * One pass from start to end. Removing tags in repeated passes can leave a new
+ * tag behind, made from the pieces either side of a removed one.
+ */
 export function htmlToText(html) {
-  const text = html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(script|style|head|nav|noscript)\b[\s\S]*?<\/\1>/gi, "")
-    .replace(/\s+/g, " ")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/?(p|div|h[1-6]|li|ul|ol|tr|table|blockquote|section|article)\b[^>]*>/gi, "\n\n")
-    .replace(/<[^>]+>/g, "");
-  return decodeEntities(text)
+  const source = html.replace(/\s+/g, " ");
+  const markup = /<!--|<[!?][^>]*>|<(\/?)([a-z][a-z0-9]*)\b[^>]*>/gi;
+  let out = "";
+  let from = 0;
+  for (let match = markup.exec(source); match; match = markup.exec(source)) {
+    out += source.slice(from, match.index);
+    from = markup.lastIndex;
+    const name = match[2]?.toLowerCase();
+    let close = null;
+    if (match[0] === "<!--") close = /-->/g;
+    else if (!match[1] && DROPPED.has(name)) close = new RegExp(`</${name}\\b[^>]*>`, "gi");
+    else if (name === "br") out += "\n";
+    else if (BLOCKS.has(name)) out += "\n\n";
+    if (close) {
+      // Never closed: drop the rest, and the collector reports the missing text.
+      close.lastIndex = from;
+      from = close.exec(source) ? close.lastIndex : source.length;
+      markup.lastIndex = from;
+    }
+  }
+  return decodeEntities(out + source.slice(from))
     .replace(/[ \t\u00a0]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")

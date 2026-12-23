@@ -25,6 +25,13 @@ test("turns HTML into paragraphs without scripts or styles", () => {
   );
 });
 
+test("removing markup never assembles new markup", () => {
+  assert.equal(htmlToText("<p>a<scr<!-- x -->ipt>bad()</script>b</p>").includes("<script"), false);
+  assert.equal(htmlToText("<!<!-- x -->-- y --><p>kept</p>").includes("<!--"), false);
+  assert.equal(htmlToText("<p>kept</p><script>never closed <p>gone</p>"), "kept");
+  assert.equal(htmlToText("<header>Title</header><p>5 < 6</p>"), "Title\n\n5 < 6");
+});
+
 test("reads each feed's date format without shifting the day", () => {
   assert.equal(isoDate("Mon, 21 Dec 2026"), "2026-12-21");
   assert.equal(isoDate("Mon, 21 Dec 2026 21:29:20 +0000"), "2026-12-21");
