@@ -566,6 +566,10 @@ POST /functions/v1/deliver-alerts   → { claimed, delivered, alreadyDelivered, 
   Resend drops a repeat for 24 hours, so a lost response is not a second email. A
   401 or 403 is retried, not given up on: a bad key or unverified domain is the
   account's fault and would otherwise fail every queued alert in one pass.
+- **Retries wait 5 min, 20 min, 80 min, then about 5 hours.** Five attempts over
+  about seven hours, so a short provider outage does not use them all up. A failed
+  event read is retried the same way. A stamp that fails *after* a send closes the
+  job with the error in `last_error`: re-queuing it would alert twice.
 - **Push tokens live on `alert_preferences.push_tokens`,** not in a device
   registry table: a token is a per-user preference with no lifecycle of its own,
   and the set is single digits.
