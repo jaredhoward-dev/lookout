@@ -100,3 +100,41 @@ to tell whether the briefs are worth listening to.
 
 Briefs do not predict prices or recommend trades, the same rule the portfolio
 assistant follows.
+
+## Scoring past predictions
+
+```bash
+pnpm signals:score                         # score the predictions file
+pnpm signals:score --file predictions.md   # a file somewhere else
+```
+
+It reads `../lookout-private/predictions.md` unless `--file` or `LOOKOUT_PREDICTIONS`
+says otherwise, works offline, and never changes the file. The table looks like this
+(invented rows):
+
+| Made | Claim | Odds | Check on | Result | Score |
+| --- | --- | --- | --- | --- | --- |
+| 2026-01-05 | Exampleville opens its new bridge by 31 March 2026 | 80% | 2026-04-01 | Yes: opened 12 March | 0.04 |
+| 2026-01-05 | Exampleville's spring fair draws over 5,000 people | 40% | 2026-05-01 | Void (not held) | void |
+| 2026-01-05 | Exampleville's river floods by 30 June 2026 | 10% | 2026-07-01 | | |
+
+- **Result** starts with `Yes`, `No` or `Void` (`1` and `0` also work). A note can follow
+  punctuation, as above. Void means the question could not be settled; it is counted but
+  not scored.
+- **Score** is (odds − outcome)², where the outcome is 1 or 0. A missing or wrong score
+  is reported with the right figure.
+
+The report gives:
+
+- **Predictions with no result** on or after their check date.
+- **The Brier score,** the average of the scores. 0 is perfect, and always saying 50%
+  gets 0.25.
+- **Calibration:** for each band of odds, how many there were, the average odds given and
+  how often the claim came true. With good odds, the last two are close.
+- **A warning below 30 scored predictions,** and "too few" beside any band with under 10.
+  These are rules of thumb: even at 30, luck alone moves a hit rate near 50% by about 9
+  points. Predictions about the same event tend to be right or wrong together, so the
+  real sample is smaller than the count.
+
+A row that cannot be read is named by line number and the command exits 1. The other rows
+are still reported, marked incomplete. Overdue predictions alone do not fail the command.
