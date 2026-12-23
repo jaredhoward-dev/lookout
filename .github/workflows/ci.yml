@@ -62,6 +62,9 @@ jobs:
         run: node scripts/check_root_scripts.mjs
       - name: CHECK constraints match their TypeScript unions
         run: node scripts/check_constraint_unions.mjs
+      # Offline: every page the collector reads is faked in the tests.
+      - name: Signal collector tests
+        run: node --test scripts/signals/collect.test.mjs scripts/signals/parse.test.mjs
 
   # ---------------------------------------------------------------------
   # Edge functions: typecheck + Deno unit tests. No database — these are

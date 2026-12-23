@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { decodeEntities, deliveredDate, htmlToText, isoDate, parseRss, slug } from "./parse.mjs";
+
+test("reads CDATA, escaped and plain RSS fields", () => {
+  const [item] = parseRss(
+    `<rss><item><title>Trade &#8211; Tariffs &amp; Coal</title><link><![CDATA[https://a.gov/x]]></link>` +
+      `<guid isPermaLink="false">G-1</guid><description>&lt;b&gt;Hi&lt;/b&gt;</description></item></rss>`,
+  );
+  assert.equal(item.title, "Trade – Tariffs & Coal");
+  assert.equal(item.link, "https://a.gov/x");
+  assert.equal(item.guid, "G-1");
+  assert.equal(item.description, "<b>Hi</b>");
+  assert.equal(item.pubDate, "");
+});
+
+test("decodes entities once and leaves unknown ones alone", () => {
+  assert.equal(decodeEntities("&amp;lt; &#x2014; &bogus; &#99999999;"), "&lt; — &bogus; &#99999999;");
+});
+
+test("turns HTML into paragraphs without scripts or styles", () => {
+  assert.equal(
+    htmlToText("<head><title>x</title></head><style>p{}</style><p>One\n two</p><script>bad()</script><p>Three<br/>four</p>"),
+    "One two\n\nThree\nfour",
+  );
+});
+
+test("reads each feed's date format without shifting the day", () => {
+  assert.equal(isoDate("Mon, 21 Dec 2026"), "2026-12-21");
+  assert.equal(isoDate("Mon, 21 Dec 2026 21:29:20 +0000"), "2026-12-21");
+  assert.equal(isoDate("October 1, 2026"), "2026-10-01");
+  assert.equal(isoDate("2026-12-17"), "2026-12-17");
+  assert.throws(() => isoDate("soon"), /unreadable date/);
+  assert.throws(() => isoDate(""), /unreadable date/);
+});
+
+test("finds the day a speech was given", () => {
+  assert.equal(deliveredDate("Remarks in Denton, Texas\n\nOctober 1, 2026\n\nThe President."), "2026-10-01");
+  assert.equal(deliveredDate("No date here"), null);
+});
+
+test("file names cannot escape the archive", () => {
+  assert.equal(slug("../../etc/passwd"), "etc-passwd");
+  assert.throws(() => slug("../.."), /no usable name/);
+});
