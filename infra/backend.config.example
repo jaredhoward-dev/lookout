@@ -7,6 +7,6 @@
 # `<bootstrap-slug>-tfstate-<account-id>`. Look it up either from the
 # bootstrap script's final summary, or:
 #
-#   aws s3 ls --profile <profile> | grep tfstate
+#   aws s3 ls --profile lookout | grep tfstate
 
 bucket = "replace-me-with-tfstate-bucket-name"

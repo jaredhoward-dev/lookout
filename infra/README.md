@@ -16,7 +16,7 @@ Terraform configuration for the project's AWS resources.
 - **Project-scoped deploy policy** attached to the bootstrap-created OIDC role (no provider or role creation here)
 - **AWS Budget** + **SNS topic** + CloudWatch alarm on CloudFront 5xx
 
-## Architecture note: Function URL is reached directly
+## Architecture note: Supabase is reached directly
 
 Because there is no API origin on this distribution, the WAF and its per-IP
 rate limit cover everything this stack serves. Supabase is reached directly by
@@ -26,11 +26,11 @@ why every table carries both a policy and a grant.
 
 ## Bootstrap workflow
 
-This template assumes the **cross-project bootstrap** has already run for this project's AWS account. The bootstrap (in `~/repos/templates/scripts/new-project-account.sh`) creates:
+This template assumes the **cross-project bootstrap** has already run for this project's AWS account. The bootstrap (in `~/github/templates/scripts/new-project-account.sh`) creates:
 
 - The AWS sub-account itself (under your org)
 - Tfstate S3 bucket + KMS for sops + Route 53 child zone
-- GitHub OIDC provider + scoped deploy role (named `<bootstrap-slug>-deploy`, trust policy gated on `:sub = repo:<owner>/<repo>:environment:production`)
+- GitHub OIDC provider + scoped deploy role (named `<bootstrap-slug>-deploy`, trust policy pinned to this repo's `production` environment; see § Deploy role trust)
 - GitHub `production` environment with you as required reviewer
 - Branch protection on `main` (PR required, linear history, no force-push, no deletions, conversation resolution)
 
@@ -39,19 +39,76 @@ This Terraform stack **looks up** that deploy role via `data "aws_iam_role" "git
 If the bootstrap hasn't run yet:
 
 ```bash
-cd ~/repos/templates
-cp infra/bootstrap/projects/example.tfvars infra/bootstrap/projects/<your-slug>.tfvars
-$EDITOR infra/bootstrap/projects/<your-slug>.tfvars
-./scripts/new-project-account.sh <your-slug> --plan   # dry-run
-./scripts/new-project-account.sh <your-slug>          # apply (~3-5 min)
+cd ~/github/templates
+mkdir -p ../infra-secrets/lookout
+cp infra/bootstrap/projects/example.tfvars ../infra-secrets/lookout/bootstrap.tfvars
+$EDITOR ../infra-secrets/lookout/bootstrap.tfvars   # then commit and push it there
+AWS_PROFILE=mgmt ./scripts/new-project-account.sh lookout --plan   # dry-run
+AWS_PROFILE=mgmt ./scripts/new-project-account.sh lookout          # apply (~3-5 min)
 ```
+
+In that file set `github_repo` and `github_subject_prefix` to the values in
+`terraform.tfvars.example`, and `deploy_role_can_use_sops = false` (this repo's
+CI decrypts nothing).
 
 The script's final summary prints the account ID, tfstate bucket, KMS alias, and deploy role ARN — you'll need the tfstate bucket name for `backend.config` below.
 
+## Deploy role trust
+
+AWS lets a workflow assume the deploy role only if the token's subject equals
+the one in the role's trust policy, character for character. GitHub sends this
+repo's subject with numeric owner and repo IDs, not just names:
+
+```
+repo:jaredhoward-dev@357177875/lookout@1339971673:environment:production
+```
+
+A role that trusts the name-only form, or the repo's name from before a rename
+or transfer, fails every deploy with `Not authorized to perform
+sts:AssumeRoleWithWebIdentity`, and neither side says which subject it wanted.
+So the prefix is an input here, `github_subject_prefix`, and `terraform plan`
+fails unless the live role trusts exactly that subject and the
+`sts.amazonaws.com` audience under `StringEquals`. This stack only checks the
+trust; the bootstrap stack in `templates` owns it.
+
+These commands assume an SSO profile named `lookout` for the project's account.
+
+1. Read what GitHub sends:
+
+   ```bash
+   gh api repos/jaredhoward-dev/lookout/actions/oidc/customization/sub --jq .sub_claim_prefix
+   ```
+
+2. Read what the role trusts:
+
+   ```bash
+   aws iam get-role --role-name lookout-deploy --profile lookout --query 'Role.AssumeRolePolicyDocument.Statement' --output json
+   ```
+
+3. If they differ, set `github_subject_prefix` in
+   `infra-secrets/lookout/bootstrap.tfvars`, commit and push it, then plan the
+   bootstrap. This plan covers only its first stage, the account, and must show
+   no changes. If it wants to create an account, stop: the role was made under
+   another slug, and applying would mint a second account.
+
+   ```bash
+   cd ~/github/templates && AWS_PROFILE=mgmt ./scripts/new-project-account.sh lookout --plan
+   ```
+
+   Then apply. It doesn't ask for confirmation; it updates the role in place.
+
+   ```bash
+   cd ~/github/templates && AWS_PROFILE=mgmt ./scripts/new-project-account.sh lookout
+   ```
+
+4. Put the same prefix in `infra/terraform.tfvars` here, repeat step 2, and plan.
+
+Keep `StringEquals`: `StringLike` turns an identity into a pattern.
+
 ## Prerequisites
 
-- Terraform `~> 1.6` (the pin in `main.tf`)
-- AWS CLI v2 configured with credentials for the project sub-account (`aws sso login --profile <project>`)
+- Terraform `~> 1.10` (the pin in `main.tf`)
+- AWS CLI v2 configured with credentials for the project sub-account (`aws sso login --profile lookout`)
 - Bootstrap has been run for this project (see above)
 - IAM "Billing access" enabled on the member account (one-time root toggle; required for `aws_budgets_budget`)
 
@@ -70,6 +127,7 @@ $EDITOR infra/terraform.tfvars
 
 # 3. Init + apply.
 cd infra
+export AWS_PROFILE=lookout
 terraform init -backend-config=backend.config
 terraform plan
 terraform apply
@@ -83,84 +141,42 @@ After `terraform apply` succeeds, push the outputs into GitHub repo variables + 
 
 ```bash
 # From repo root.
-~/repos/templates/scripts/export-tf-vars.sh infra/
+AWS_PROFILE=lookout ~/github/templates/scripts/export-tf-vars.sh infra/
 ```
 
 The script splits Terraform outputs: anything marked `sensitive = true` (currently just `aws_deploy_role_arn`) goes to GitHub *secrets*; the rest go to *variables*. Re-run after any apply that renames resources.
+
+Four values Terraform doesn't have are set by hand: the variables
+`SUPABASE_PROJECT_REF` and `PUBLIC_SUPABASE_ANON_KEY` (the publishable key), and
+the secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`. The deploy stops
+before it touches the database if anything it needs is unset.
+
+## Tests
+
+`terraform test` runs `tests/` against mocked providers: no AWS account, no
+state. It covers the subject input, the trust check and the deploy permissions.
+
+```bash
+cd infra
+AWS_PROFILE=lookout terraform init -backend=false
+terraform test
+```
 
 ## Updating
 
 ```bash
 cd infra
+export AWS_PROFILE=lookout
 terraform plan        # always; CloudFront drift can be subtle
 terraform apply
-~/repos/templates/scripts/export-tf-vars.sh infra/   # if any output value changed
+~/github/templates/scripts/export-tf-vars.sh .   # if any output value changed
 ```
-
-## Upgrading from the pre-bootstrap shape
-
-Versions of this template before commit `c919538` created the OIDC provider + deploy role IN this Terraform stack (`aws_iam_openid_connect_provider.github` + `aws_iam_role.github_actions`). The current shape looks them up from the cross-project bootstrap instead.
-
-If you have state from the old shape, migrate in this order — **plan everything before applying; touching IAM state is hard to roll back**:
-
-```bash
-# 1. Run the bootstrap if you haven't (no-op if you have).
-cd ~/repos/templates
-./scripts/new-project-account.sh <your-slug>
-```
-
-The bootstrap will refuse to create the OIDC provider if one already exists at `arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com` (only one per account is allowed). If that happens, import the existing provider into the bootstrap state instead:
-
-```bash
-cd ~/repos/templates/infra/bootstrap/2-baseline
-terraform workspace select <your-slug>
-terraform import 'module.baseline.aws_iam_openid_connect_provider.github' \
-  arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com
-terraform plan        # should now be a no-op
-```
-
-Then in **this** repo's `infra/`:
-
-```bash
-# 2. Pull the new template code (you've presumably already done this).
-git pull   # or: rebase your local changes onto the new oidc.tf shape
-
-# 3. Remove the now-redundant resources from THIS state. They still exist
-#    in AWS, but they shouldn't be managed by this stack anymore.
-cd infra
-terraform state rm aws_iam_role_policy.github_actions
-terraform state rm aws_iam_role.github_actions
-terraform state rm aws_iam_openid_connect_provider.github
-
-# 4. Delete the now-orphaned AWS resources via console or CLI. Order matters:
-#    detach the inline policy + role (4a) BEFORE deleting the role + provider.
-aws iam delete-role-policy --role-name <project>-github-actions --policy-name <project>-github-actions-deploy
-aws iam delete-role --role-name <project>-github-actions
-# Provider: delete ONLY if you imported it into bootstrap (otherwise leave it).
-# aws iam delete-open-id-connect-provider --open-id-connect-provider-arn arn:...
-
-# 5. Update terraform.tfvars: add `bootstrap_slug = "<your-slug>"`.
-
-# 6. terraform plan — should show:
-#      + aws_iam_policy.github_deploy            (project's per-resource policy)
-#      + aws_iam_role_policy_attachment.github_deploy   (attach to bootstrap role)
-#    and no destroys.
-terraform plan
-terraform apply
-
-# 7. Push the renamed/secret-ified outputs to gh:
-~/repos/templates/scripts/export-tf-vars.sh .
-```
-
-**Workflow update**: the deploy workflows now consume `${{ secrets.AWS_DEPLOY_ROLE_ARN }}` instead of `${{ vars.AWS_ROLE_TO_ASSUME }}`. If you have an old `AWS_ROLE_TO_ASSUME` repo variable, delete it after verifying the new secret works (`gh variable delete AWS_ROLE_TO_ASSUME`).
-
-**GitHub environment**: the bootstrap-created deploy role's trust policy pins `:sub = repo:<owner>/<repo>:environment:production`. The deploy workflows already declare `environment: production` on the deploy job, so no workflow change is needed — but verify the `production` environment exists in Settings → Environments with you as a Required reviewer. If it doesn't (the bootstrap may have run before commit `67c085c`), create it manually or re-run the bootstrap.
 
 ## Tearing down
 
 ```bash
 cd infra
-terraform destroy
+AWS_PROFILE=lookout terraform destroy
 ```
 
-Removes everything this Terraform created. The tfstate bucket itself lives in the bootstrap and survives — remove via `~/repos/templates/infra/bootstrap/2-baseline` (with `prevent_destroy` loosened first).
+Removes everything this Terraform created. The tfstate bucket itself lives in the bootstrap and survives — remove via `~/github/templates/infra/bootstrap/2-baseline` (with `prevent_destroy` loosened first).

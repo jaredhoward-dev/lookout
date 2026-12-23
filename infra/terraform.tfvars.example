@@ -11,12 +11,17 @@ domain_name = "example.com"
 
 # Route 53 hosted zone ID for the apex domain. The bootstrap creates this
 # (look it up in the bootstrap's summary output, or via:
-#   aws route53 list-hosted-zones-by-name --dns-name example.com).
+#   aws route53 list-hosted-zones-by-name --dns-name example.com --profile lookout).
 route53_zone_id = "Z0000000000000000000"
 
-# GitHub repo in 'owner/name' form. Surfaced via tags; reserved for
-# future use (e.g. cross-account log enrichment).
+# GitHub repo in 'owner/name' form.
 github_repo = "jaredhoward-dev/lookout"
+
+# The OIDC subject prefix GitHub sends for this repo. The plan fails unless the
+# deploy role trusts exactly this plus ":environment:production". Not a secret.
+# Read it, don't guess it (it changes with a rename or a transfer):
+#   gh api repos/jaredhoward-dev/lookout/actions/oidc/customization/sub --jq .sub_claim_prefix
+github_subject_prefix = "repo:jaredhoward-dev@357177875/lookout@1339971673"
 
 # Project slug used by the cross-project bootstrap when creating the
 # OIDC deploy role. MUST match the slug new-project-account.sh was run
@@ -40,13 +45,6 @@ budget_monthly_usd = 25
 # Leave empty to skip the subscription (alarms still fire in the
 # console, but nobody is paged).
 budget_alert_email = "you+aws-alerts@example.com"
-
-# Lambda CloudWatch log retention in days.
-
-# Lambda concurrency cap. Bounds worst-case spend during an attack.
-# Requires the account's UnreservedConcurrentExecutions quota >= 10
-# (Service Quotas → Lambda → Concurrent executions). Set to -1 to use
-# the account's unreserved pool (not recommended).
 
 # Supabase project URL the frontend build targets. The publishable key is NOT
 # set here — it would land in remote state for no benefit. Set it directly as a
