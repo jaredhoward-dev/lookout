@@ -53,7 +53,10 @@ export interface NormalizedTransaction {
 
 /** A row the adapter deliberately did not import, and why. */
 export interface SkippedRow {
-  /** 1-based row number in the source file, excluding the header. */
+  /**
+   * 1-based row number in the source file, excluding the header. 0 means the
+   * whole file was refused, which records the ingest run as failed.
+   */
   row: number;
   reason: string;
   raw: Record<string, string>;

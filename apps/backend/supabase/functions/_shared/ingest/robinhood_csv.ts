@@ -65,9 +65,16 @@ export class RobinhoodCsvAdapter implements IngestAdapter {
   readonly source = "robinhood-csv" as const;
 
   parse(input: string): ParseResult {
-    const rows = dropBlankRows(parseCsv(input));
     const transactions: NormalizedTransaction[] = [];
     const skipped: SkippedRow[] = [];
+
+    let rows: string[][];
+    try {
+      rows = dropBlankRows(parseCsv(input));
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      return { transactions, skipped: [{ row: 0, reason: `unreadable file: ${detail}`, raw: {} }] };
+    }
 
     if (rows.length === 0) {
       return { transactions, skipped };
@@ -105,6 +112,7 @@ export class RobinhoodCsvAdapter implements IngestAdapter {
     // stability: a re-export that gains a row simply grows the group and mints
     // one new key, leaving existing keys untouched.
     const occurrences = new Map<string, number>();
+    const splitsSeen = new Set<string>();
 
     for (let i = 1; i < rows.length; i++) {
       const row = rows[i];
@@ -156,12 +164,36 @@ export class RobinhoodCsvAdapter implements IngestAdapter {
           });
           continue;
         }
+
+        // The ratio rescales the whole holding, so the second row of a pair would
+        // apply the split again (4-for-1 becoming 16-for-1).
+        const splitKey = [tradeDate, symbol, ratio].join("|");
+        if (splitsSeen.has(splitKey)) {
+          skipped.push({
+            row: rowNumber,
+            reason: `second row of a split already read for ${symbol} on ${tradeDate}`,
+            raw,
+          });
+          continue;
+        }
+        splitsSeen.add(splitKey);
         quantity = ratio;
       } else if (type === "buy" || type === "sell" || type === "transfer_in") {
         if (quantity <= 0) {
           skipped.push({ row: rowNumber, reason: `${rawCode} row with no share quantity`, raw });
           continue;
         }
+      }
+
+      // The replay reads a missing price and amount as zero, which would make a
+      // buy a free lot and a sell a total loss.
+      if ((type === "buy" || type === "sell") && price === null && signedAmount === null) {
+        skipped.push({
+          row: rowNumber,
+          reason: `${rawCode} row with no readable price or amount`,
+          raw,
+        });
+        continue;
       }
 
       // Direction lives in `type`; amounts are stored as positive magnitudes.

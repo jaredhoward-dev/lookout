@@ -80,17 +80,28 @@ function isoDate(year: number, month: number, day: number): string | null {
  * Parse a split ratio out of a description like "4 for 1" / "4:1" / "4-for-1".
  * Robinhood's split rows carry the ratio in prose, not in a dedicated column.
  * Returns the multiplier applied to share count (4-for-1 → 4).
+ *
+ * Returns null whenever the prose is not clear-cut: a wrong ratio corrupts cost
+ * basis silently, a skipped row is reported. So dates are not read as ratios,
+ * two different ratios cancel out, and "8:1 reverse" is refused rather than
+ * applied in the wrong direction.
  */
 export function parseSplitRatio(description: string): number | null {
-  const match = /(\d+(?:\.\d+)?)\s*(?:for|:|-for-|\/)\s*(\d+(?:\.\d+)?)/i.exec(
-    description,
+  const prose = description.replace(/\b\d{1,4}([/-])\d{1,2}\1\d{1,4}\b/g, " ");
+  const matches = prose.matchAll(
+    /(?<![\d.,])(\d+(?:\.\d+)?)\s*(?:for|:|-for-|\/)\s*(\d+(?:\.\d+)?)/gi,
   );
-  if (!match) return null;
 
-  const numerator = Number(match[1]);
-  const denominator = Number(match[2]);
-  if (!Number.isFinite(numerator) || !Number.isFinite(denominator)) return null;
-  if (numerator <= 0 || denominator <= 0) return null;
+  const ratios = new Set<number>();
+  for (const match of matches) {
+    const numerator = Number(match[1]);
+    const denominator = Number(match[2]);
+    if (numerator <= 0 || denominator <= 0) return null;
+    ratios.add(numerator / denominator);
+  }
+  if (ratios.size !== 1) return null;
 
-  return numerator / denominator;
+  const [ratio] = ratios;
+  if (ratio >= 1 && /\breverse\b/i.test(description)) return null;
+  return ratio;
 }

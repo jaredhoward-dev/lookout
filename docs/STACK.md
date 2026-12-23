@@ -112,6 +112,13 @@ Re-importing an overlapping export is a genuine no-op: rows are upserted on
 `(user_id, source, external_id)` with `resolution=ignore-duplicates`, and
 `recompute_positions()` only runs when something was actually written.
 
+Anything the Robinhood adapter cannot read with confidence lands in `skipped[]`
+with a reason, because a guess would corrupt cost basis silently: a buy or sell with
+no readable price or amount, a split whose prose holds no clear ratio (or two
+different ones, or "8:1 reverse"), and the second row when one split is reported as
+a pair. A file with no recognisable columns, or cut off inside a quoted field, is
+refused whole with one `skipped` entry at `row: 0`.
+
 Adding an adapter means implementing `IngestAdapter`, registering it in
 `_shared/ingest/handler.ts`, and adding its id to **both** `INGEST_SOURCES` and the
 `source` CHECK constraint — `pnpm check:unions` fails if only one moves.
