@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:project_stocks/core/json.dart';
+import 'package:lookout/core/json.dart';
 
 void main() {
   group('asNum', () {

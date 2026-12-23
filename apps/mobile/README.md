@@ -1,4 +1,4 @@
-# project_stocks
+# Lookout
 
 A new Flutter project.
 

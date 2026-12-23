@@ -51,7 +51,7 @@
 </script>
 
 <svelte:head>
-	<title>Stocks</title>
+	<title>Lookout</title>
 </svelte:head>
 
 {#if !ready}
@@ -59,7 +59,7 @@
 {:else if session === null}
 	<main class="gate">
 		<form class="card" onsubmit={submit}>
-			<h1>Stocks</h1>
+			<h1>Lookout</h1>
 			<p class="muted">Sign in to your portfolio journal.</p>
 
 			{#if !isConfigured()}

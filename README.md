@@ -1,8 +1,9 @@
-# project-stocks
+# Lookout
 
-A personal portfolio tracker and thesis journal. It reads your holdings, keeps the
-reasons you bought each one, reminds you when a condition you wrote down is met,
-and puts an AI research assistant over the top.
+Watches where the world is heading and ties it to decisions you actually face. It
+archives official speeches and government actions, and keeps a portfolio tracker
+and thesis journal: your holdings, why you bought each one, and a reminder when a
+condition you wrote down is met. Formerly `project-stocks`.
 
 **Read + notify only. It never places a trade.**
 
@@ -63,6 +64,7 @@ apps/web/        SvelteKit 3 (Svelte 5) static SPA (dev port 7777)
 apps/mobile/     Flutter (Android + iOS)
 infra/           Terraform — S3 + CloudFront + Route 53 + OIDC
 bin/, scripts/   dev loop, structure guards
+scripts/signals/ collector for speeches and government actions (docs/signals.md)
 docs/STACK.md    how it works, conventions, and the gotchas worth not re-deriving
 ```
 

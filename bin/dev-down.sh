@@ -13,6 +13,7 @@ set -euo pipefail
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BACKEND="$REPO_ROOT/apps/backend"
 
+# Must match project_id in config.toml, which keeps the old project name.
 PROJECT_ID=project-stocks
 WEB_PORT=7777
 

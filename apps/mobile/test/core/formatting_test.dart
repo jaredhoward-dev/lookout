@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:project_stocks/core/formatting.dart';
+import 'package:lookout/core/formatting.dart';
 
 void main() {
   test('formatMoney renders currency', () {

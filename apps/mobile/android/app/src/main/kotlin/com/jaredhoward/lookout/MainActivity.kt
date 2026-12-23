@@ -1,4 +1,4 @@
-package com.jaredhoward.project_stocks
+package com.jaredhoward.lookout
 
 import io.flutter.embedding.android.FlutterActivity
 

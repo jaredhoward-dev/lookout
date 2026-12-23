@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:project_stocks/portfolio/position_detail_screen.dart';
+import 'package:lookout/portfolio/position_detail_screen.dart';
 
 import '../support/fake_repository.dart';
 
