@@ -13,8 +13,8 @@ pnpm signals:search --since 2026-10-01 hormuz       # newest first, from a date
 Files go to `<archive>/<source>/<year>/<date>-<id>.md`. The archive defaults to
 `../lookout-private/archive`; set `LOOKOUT_ARCHIVE` or pass `--out` to move it. A
 saved file is never changed or deleted, because official pages do get edited and
-removed. The command exits 1 if a source or document failed, and an empty feed
-counts as a failure.
+removed. The command exits 1 if a source or document failed. An empty feed and a
+site's error page served in place of a document count as failures.
 
 ## The database
 

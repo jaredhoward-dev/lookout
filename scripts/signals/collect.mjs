@@ -23,6 +23,8 @@ async function get(url, fetchImpl) {
     signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status} from ${url}`);
+  // GovInfo answers a missing document with its error page and status 200.
+  if (response.url && new URL(response.url).pathname === "/error") throw new Error(`error page from ${url}`);
   return response.text();
 }
 

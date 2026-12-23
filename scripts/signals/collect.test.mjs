@@ -140,3 +140,17 @@ test("saves a checking source's summary without the feed's footer", async () => 
   assert.match(text, /Not so\./);
   assert.doesNotMatch(text, /appeared first/);
 });
+
+test("an error page served in place of a document is not saved", async () => {
+  const { fetchImpl } = web({
+    [remarks.feed]: remarksFeed("202600664"),
+    [remarksPage("202600664")]: `<h1>Error</h1><p>${LONG}</p>`,
+  });
+  const redirected = async (url) => ({
+    ...(await fetchImpl(url)),
+    url: url === remarks.feed ? url : "https://www.govinfo.gov/error",
+  });
+  const result = await collectSource(remarks, { out, fetchImpl: redirected });
+  assert.deepEqual(result.saved, []);
+  assert.match(result.failures[0], /error page from .*DCPD-202600664/);
+});
