@@ -36,6 +36,18 @@ each chasing their own gain, people hiding what they are doing, and people secre
 working together. Each needs more evidence than the one before. "We looked and found
 nothing" is reported as that, never as "there is nothing".
 
+## Test the weakest link
+
+Write each agenda as a chain: this leads to that, which leads to the next thing. Label
+every link on its own, then name the weakest. The conclusion is never stronger than that
+link, however solid the others are, and it is the first place to look for new evidence.
+
+For motives, check greed, power, fear, status, blame avoidance, loyalty,
+self-justification, coercion or extortion, sex and relationships, faith, ideology, family
+and revenge. Keep the one or two that best explain what was actually done. Private life
+counts only when it is documented and bears on public power; rumours are never reported. A motive says where to look; records say what happened. A motive
+inferred only from who benefits is at most **Claimed**.
+
 ## Two sides, not false balance
 
 There are often more than two sides, and they are not always equally right. Hear each
