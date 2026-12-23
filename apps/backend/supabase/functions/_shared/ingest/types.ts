@@ -30,6 +30,8 @@ export type TransactionType = (typeof TRANSACTION_TYPES)[number];
  * has to guess a convention.
  */
 export interface NormalizedTransaction {
+  /** 1-based row number in the source file, excluding the header; for reporting only. */
+  row: number;
   /** Uppercased ticker. Resolved to an instrument row server-side. */
   symbol: string;
   type: TransactionType;

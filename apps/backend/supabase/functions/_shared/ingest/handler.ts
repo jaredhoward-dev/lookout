@@ -57,11 +57,11 @@ export async function handleImport(
     const resolved: Array<Parameters<LedgerStore["insertTransactions"]>[3][number]> = [];
     const unresolved: SkippedRow[] = [];
 
-    transactions.forEach((transaction, i) => {
+    transactions.forEach((transaction) => {
       const instrumentId = instruments.get(transaction.symbol.toUpperCase());
       if (instrumentId === undefined) {
         unresolved.push({
-          row: i + 1,
+          row: transaction.row,
           reason: `could not resolve instrument "${transaction.symbol}"`,
           raw: transaction.raw,
         });

@@ -204,6 +204,7 @@ export class RobinhoodCsvAdapter implements IngestAdapter {
       occurrences.set(key, seen + 1);
 
       transactions.push({
+        row: rowNumber,
         symbol,
         type,
         tradeDate,

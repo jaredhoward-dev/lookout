@@ -121,6 +121,17 @@ Deno.test("an unresolvable instrument is reported, not silently dropped", async 
   );
 });
 
+Deno.test("an unresolved instrument is reported under its own row in the file", async () => {
+  const csv = [
+    HEADER,
+    '"4/5/2026","","ACH Deposit","ACH","","","$500.00"',
+    '"3/14/2026","AAPL","Apple Inc.","Buy","10","$150.25","($1,502.50)"',
+  ].join("\n");
+  const result = await handleImport(USER, "robinhood-csv", csv, new FakeStore([]));
+
+  assertEquals(result.skipped.map((s) => s.row), [1, 2]);
+});
+
 Deno.test("a failure is recorded against the run before it propagates", async () => {
   const store = new FakeStore();
   store.failOn = "resolveInstruments";
