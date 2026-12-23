@@ -223,7 +223,7 @@ test("saves an original and its amendment as separate files, without the contact
     `2026-12-04-${AMENDED}.md`,
   ]);
   for (const path of result.saved) assert.doesNotMatch(readFileSync(path, "utf8"), /reader@example|Example Reader/);
-  assert.match(readFileSync(result.saved[0], "utf8"), new RegExp(`url: "${FOLDER}/000123456726000001/${ORIGINAL}-index.htm"`));
+  assert.ok(readFileSync(result.saved[0], "utf8").includes(`url: "${FOLDER}/000123456726000001/${ORIGINAL}-index.htm"`));
   assert.ok(web.asked.every(({ agent, redirect }) => agent === CONTACT && redirect === "manual"));
 
   const again = await collectSource(web.source, { out, env: ENV, fetchImpl: web.fetchImpl });
