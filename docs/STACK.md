@@ -142,6 +142,9 @@ pointed at production must never send a hardcoded credential.
 The main Android manifest declares `INTERNET`. Flutter's template puts it only in
 the debug and profile manifests, so a release build without it cannot load anything.
 
+Timestamps are shown in the device's time zone; bare dates (trade and acquisition
+dates) keep their calendar day everywhere. Both go through `asDateOrNull`.
+
 ## Conventions and gotchas
 
 - **`pnpm dev:down` is pinned to this project's Supabase id.** This box runs more

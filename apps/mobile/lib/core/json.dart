@@ -21,8 +21,13 @@ int? asIntOrNull(Object? value) => asNum(value)?.toInt();
 String asString(Object? value, {String fallback = ''}) =>
     value is String ? value : fallback;
 
+/// Reads a `date` or `timestamptz` as device-local time.
+///
+/// A bare date already parses as local midnight. An instant parses as UTC, and
+/// formatting that directly would show the UTC calendar day, which is tomorrow
+/// for an evening entry written west of Greenwich.
 DateTime? asDateOrNull(Object? value) {
   if (value is DateTime) return value;
   if (value is! String || value.isEmpty) return null;
-  return DateTime.tryParse(value);
+  return DateTime.tryParse(value)?.toLocal();
 }

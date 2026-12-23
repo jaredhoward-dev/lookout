@@ -44,7 +44,7 @@ void main() {
       expect(asDateOrNull('2026-01-12'), DateTime.parse('2026-01-12'));
       expect(
         asDateOrNull('2026-05-04T09:00:00Z'),
-        DateTime.parse('2026-05-04T09:00:00Z'),
+        DateTime.parse('2026-05-04T09:00:00Z').toLocal(),
       );
     });
 
@@ -53,5 +53,18 @@ void main() {
       expect(asDateOrNull(''), isNull);
       expect(asDateOrNull('not a date'), isNull);
     });
+  });
+
+  // timestamptz arrives in UTC. Rendering it unconverted dates an evening note
+  // written west of Greenwich as the following day.
+  test('asDateOrNull converts an instant to device-local time', () {
+    final parsed = asDateOrNull('2026-05-04T02:30:00+00:00')!;
+
+    expect(parsed.isUtc, isFalse);
+    expect(parsed.isAtSameMomentAs(DateTime.utc(2026, 5, 4, 2, 30)), isTrue);
+  });
+
+  test('asDateOrNull keeps a bare date on its own calendar day', () {
+    expect(asDateOrNull('2026-01-12'), DateTime(2026, 1, 12));
   });
 }
