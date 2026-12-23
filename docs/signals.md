@@ -49,6 +49,18 @@ summary with a link to the full document:
 | [FactCheck.org](https://www.factcheck.org/feed/) | Claims by politicians of both parties |
 | [UN press](https://press.un.org/en/rss.xml) | Other governments' positions. The feed holds only 10 items, about two days, so a weekly run misses most |
 
+Congress and the courts, the other two branches:
+
+| Source | What it gives | What a weekly run sees |
+| --- | --- | --- |
+| [GovInfo, public and private laws](https://www.govinfo.gov/rss/plaw.xml) | Every law enacted, full text, filed by the day it was enacted | The feed holds about 100 laws, six months; the busiest week had 20. The text follows enactment by weeks: a law of 10 November was posted 22 December |
+| [Supreme Court opinions](https://www.supremecourt.gov/opinions/slipopinions.aspx) | The Court's own summary of each decision, with links to the docket and the opinion | The whole current term, 67 to 74 opinions a year |
+
+The Supreme Court has no usable feed (its `robots.txt` closes `/rss/`), so its opinions
+page is read, one request per run. Opinions are PDFs whose addresses change when they are
+revised; the docket link is the lasting one. An opinion's summary is saved as first
+seen, and the list of a new term may be empty until its first opinion.
+
 The two sources of presidential actions overlap on purpose: the White House feed
 holds only its latest 30 items, and the Federal Register is the permanent record.
 
@@ -57,6 +69,21 @@ holds only its latest 30 items, and the Federal Register is the permanent record
 not collected. The White House remarks page linked to videos, not transcripts. For
 a speech from the last few weeks, use the official video or news coverage and label
 it as such in the brief.
+
+**Congress and courts, left out** (checked 2026-12-23):
+
+- Congress.gov feeds: its `robots.txt` bars Anthropic's crawlers by name. GovTrack's does
+  too.
+- CourtListener: it refused the request for its `robots.txt` (HTTP 403), so permission
+  could not be confirmed.
+- GovInfo's API: needs a key. The GovInfo feeds used here do not.
+- GovInfo bills: 100 items is about one day, so a weekly run would miss most.
+  Enrolled bills (84 in a week) become the laws already collected.
+- GovInfo Congressional Record, committee reports and hearings: the feeds link no text
+  version. The Record is a whole day's proceedings per item, and the hearings feed holds
+  under a week.
+- GovInfo lower-court opinions: the feed for all courts is empty. The feeds for single
+  courts (appeals, trade) give case names without the opinion or a summary.
 
 **Leads, not evidence:** Grokipedia is written by an AI, and a
 [study of its citations](https://arxiv.org/html/2511.09685v1) found a lower share of

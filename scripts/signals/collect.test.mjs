@@ -141,6 +141,46 @@ test("saves a checking source's summary without the feed's footer", async () => 
   assert.doesNotMatch(text, /appeared first/);
 });
 
+const laws = source("public-laws");
+const lawFeed = (posted) =>
+  `<item><guid isPermaLink="false">PLAW-119publ140</guid><title>Public Law 119 - 140 - Choices for Increased Mobility Act of 2026</title><pubDate>${posted}</pubDate></item>`;
+const lawPage = "https://www.govinfo.gov/content/pkg/PLAW-119publ140/html/PLAW-119publ140.htm";
+const lawText = (note) => `<html><body><pre>
+[119th Congress Public Law 140]
+
+To amend title XVIII of the Social Security Act to clarify payment rules
+            program. ${note}
+
+    Be it enacted by the Senate and House of Representatives of the
+United States of America in Congress assembled,
+</pre></body></html>`;
+const NOTE = "&lt;&lt;NOTE: Nov. 10, \n                     2026 -  [H.R. 1703]&gt;&gt;";
+
+test("files a law under the day it was enacted, once, even when it is posted again", async () => {
+  const first = web({ [laws.feed]: lawFeed("Tue, 22 Dec 2026 16:12:04 +0000"), [lawPage]: lawText(NOTE) });
+  // Some older laws print the note without its brackets.
+  assert.equal(laws.dateFromText("Office Building''. NOTE: Jan. 4, 2011 - [H.R. 5877] Be it"), "2011-01-04");
+  const result = await collectSource(laws, { out, fetchImpl: first.fetchImpl });
+  assert.deepEqual(result.failures, []);
+  const text = readFileSync(join(out, "public-laws/2026/2026-11-10-plaw-119publ140.md"), "utf8");
+  assert.match(text, /^released: "2026-12-22"$/m);
+  assert.match(text, /\n\nBe it enacted by the Senate and House of Representatives of the United States of America/);
+
+  const again = web({ [laws.feed]: lawFeed("Wed, 20 Jan 2027 10:00:00 +0000") });
+  const second = await collectSource(laws, { out, fetchImpl: again.fetchImpl });
+  assert.deepEqual([second.saved, second.failures], [[], []]);
+  assert.deepEqual(again.asked, [laws.feed]);
+});
+
+test("does not guess when a law has no enactment date or an unknown id", async () => {
+  const posted = lawFeed("Tue, 22 Dec 2026 16:12:04 +0000");
+  const { fetchImpl } = web({ [laws.feed]: posted, [lawPage]: lawText("") });
+  const result = await collectSource(laws, { out, fetchImpl });
+  assert.deepEqual(result.saved, []);
+  assert.match(result.failures[0], /no enactment date/);
+  assert.throws(() => laws.list(posted.replace("PLAW-119publ140", "OTHER-1")), /unexpected document id/);
+});
+
 test("an error page served in place of a document is not saved", async () => {
   const { fetchImpl } = web({
     [remarks.feed]: remarksFeed("202600664"),
@@ -153,4 +193,45 @@ test("an error page served in place of a document is not saved", async () => {
   const result = await collectSource(remarks, { out, fetchImpl: redirected });
   assert.deepEqual(result.saved, []);
   assert.match(result.failures[0], /error page from .*DCPD-202600664/);
+});
+
+const court = source("supreme-court-opinions");
+const termTable = (...rows) =>
+  `<table><tr><th scope="col">R-</th><th scope="col">Date</th></tr>${rows.join("")}</table>`;
+const opinions = (...rows) => `<table><tr><td>Search</td></tr></table>${termTable(...rows)}`;
+const opinion = (date, docket, holding, name) =>
+  `<tr>
+     <td style="text-align: center;">3</td><td style="text-align: center;">${date}</td><td>${docket}</td>
+     <td><a href='/opinions/26pdf/a_1.pdf' target='_blank' title="${holding}">${name}</a><br /><br />
+<b>Revisions</b>: <a href='/opinions/26pdf/a_diff.pdf' target='_blank'>12/10/26</a><br />
+</td><td>NG</td><td><span>610/1</span></td>
+   </tr>`;
+
+test("reads every table in the Supreme Court's list of opinions", () => {
+  const items = court.list(
+    opinions(
+      opinion("12/09/26", "25-459", "An individual qualifies as a “consumer” if he rents any good.", "Salazar v. Paramount Global"),
+      opinion("5/26/26", "141, Orig.", "", "Texas v. New Mexico"),
+    ) + termTable(
+      opinion("11/09/26", "26A560", "The stay is granted.", "Smith &amp; Co. v. Doe"),
+    ),
+  );
+  assert.deepEqual(items[0], {
+    id: "25-459",
+    title: "Salazar v. Paramount Global",
+    date: "2026-12-09",
+    url: "https://www.supremecourt.gov/docket/docketfiles/html/public/25-459.html",
+    text: "An individual qualifies as a “consumer” if he rents any good.\n\nDocket 25-459. Opinion when saved: https://www.supremecourt.gov/opinions/26pdf/a_1.pdf",
+  });
+  assert.equal(items[1].url, "https://www.supremecourt.gov/docket/docketfiles/html/public/22o141.html");
+  assert.equal(items[1].date, "2026-05-26");
+  assert.match(items[1].text, /gives no summary/);
+  assert.deepEqual([items[2].id, items[2].title], ["26a560", "Smith & Co. v. Doe"]);
+});
+
+test("a term with no opinions yet is fine, but a changed page is a failure", async () => {
+  const run = (body) => collectSource(court, { out, fetchImpl: web({ [court.feed]: body }).fetchImpl });
+  assert.deepEqual((await run(opinions())).failures, []);
+  assert.match((await run("<p>Moved</p>")).failures[0], /layout changed/);
+  assert.match((await run(opinions("<tr><td>3</td></tr>"))).failures[0], /layout changed/);
 });

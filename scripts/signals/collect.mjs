@@ -48,7 +48,7 @@ export async function collectSource(source, { out, limit = Infinity, fetchImpl =
   let items;
   try {
     items = source.list(await get(source.feed, fetchImpl));
-    if (items.length === 0) throw new Error("feed listed nothing");
+    if (items.length === 0 && !source.mayBeEmpty) throw new Error("feed listed nothing");
   } catch (error) {
     result.failures.push(`${source.id}: ${error.message}`);
     return result;

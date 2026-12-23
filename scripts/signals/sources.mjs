@@ -122,4 +122,60 @@ export const SOURCES = [
   summaries("cbo-publications", "https://www.cbo.gov/publications/all/rss.xml"),
   summaries("fact-checks", "https://www.factcheck.org/feed/"),
   summaries("un-press", "https://press.un.org/en/rss.xml"),
+
+  // Congress and the courts.
+  {
+    // The feed's date is when GPO posted the file, and old laws are posted again.
+    // Filing by the day a law was enacted keeps one file per law.
+    id: "public-laws",
+    feed: "https://www.govinfo.gov/rss/plaw.xml",
+    list: (body) =>
+      parseRss(body).map((item) => {
+        if (!/^PLAW-\d+(publ|pvtl)\d+$/.test(item.guid)) throw new Error(`unexpected document id: ${item.guid}`);
+        return {
+          id: item.guid.toLowerCase(),
+          title: item.title,
+          date: isoDate(item.pubDate),
+          url: `https://www.govinfo.gov/app/details/${item.guid}`,
+          textUrl: `https://www.govinfo.gov/content/pkg/${item.guid}/html/${item.guid}.htm`,
+        };
+      }),
+    // Preformatted text: only a blank line ends a paragraph.
+    extract: (html) => htmlToText(html.replace(/\n\s*\n/g, "<p>")),
+    dateFromText: (text) => {
+      // Margin note beside the title: <<NOTE: Nov. 10, 2026 -  [H.R. 1703]>>
+      // Laws passed without a signature have it too; "Approved ..." is missing there.
+      const enacted = text.match(/\bNOTE: ([A-Z][a-z]+\.? \d{1,2}, \d{4}) - \[/);
+      if (!enacted) throw new Error("no enactment date; layout may have changed");
+      return isoDate(enacted[1]);
+    },
+  },
+  {
+    // The address leads to the current term's list. The opinions are PDFs whose
+    // addresses change when they are revised, so the docket page is the link kept.
+    id: "supreme-court-opinions",
+    feed: "https://www.supremecourt.gov/opinions/slipopinions.aspx",
+    mayBeEmpty: true, // a term opens in October, weeks before its first opinion
+    list: (body) => {
+      // The latest opinions and the rest of the term are separate tables.
+      const tables = body.split(/<th[^>]*>R-<\/th>/).slice(1).map((part) => part.split("</table>")[0]);
+      if (tables.length === 0) throw new Error("opinions page layout changed");
+      return tables.flatMap((table) => table.split(/<tr[^>]*>/).slice(1)).map((row) => {
+        const [, date, docket, name] = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((cell) => cell[1].trim());
+        const day = date?.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/);
+        const link = name?.match(/^<a href='(\/opinions\/[^']+)'[^>]* title="([^"]*)">([^<]+)<\/a>/);
+        if (!day || !docket || !link) throw new Error("opinions page layout changed");
+        const holding = htmlToText(link[2]) || "The Court's list gives no summary.";
+        // Original cases are listed as "141, Orig." and filed as 22O141.
+        const number = docket.replace(/^(\d+), Orig\.?$/, "22o$1").toLowerCase();
+        return {
+          id: slug(number),
+          title: htmlToText(link[3]),
+          date: isoDate(`20${day[3]}-${day[1].padStart(2, "0")}-${day[2].padStart(2, "0")}`),
+          url: `https://www.supremecourt.gov/docket/docketfiles/html/public/${number}.html`,
+          text: `${holding}\n\nDocket ${docket}. Opinion when saved: https://www.supremecourt.gov${link[1]}`,
+        };
+      });
+    },
+  },
 ];
