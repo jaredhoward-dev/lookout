@@ -562,6 +562,10 @@ POST /functions/v1/deliver-alerts   → { claimed, delivered, alreadyDelivered, 
   counts against that device only; throwing would defer the job and notify the
   devices already reached a second time. The body is shortened to 1,000 characters
   because FCM refuses a message over 4096 bytes and a thesis note has no limit.
+- **An email retry reuses its idempotency key.** The key is the event id, and
+  Resend drops a repeat for 24 hours, so a lost response is not a second email. A
+  401 or 403 is retried, not given up on: a bad key or unverified domain is the
+  account's fault and would otherwise fail every queued alert in one pass.
 - **Push tokens live on `alert_preferences.push_tokens`,** not in a device
   registry table: a token is a per-user preference with no lifecycle of its own,
   and the set is single digits.
