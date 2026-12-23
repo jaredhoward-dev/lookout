@@ -2,8 +2,15 @@
 	import type { Session } from '@supabase/supabase-js';
 	import { onMount, type Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { resolveSession, signIn, signOut } from '#lib/auth/session.ts';
+	import {
+		resolveSession,
+		sessionAfter,
+		signIn,
+		signOut,
+		watchSession
+	} from '#lib/auth/session.ts';
 	import { isConfigured } from '#lib/supabase/client.ts';
+	import { pageTitle } from '#lib/ui/page-title.ts';
 	import '../app.css';
 
 	let { children }: { children: Snippet } = $props();
@@ -17,7 +24,7 @@
 
 	// `ready` gates the template so the sign-in form never flashes while the
 	// stored session (or the dev auto-login) is still resolving.
-	onMount(async () => {
+	async function start() {
 		try {
 			session = await resolveSession();
 		} catch (error) {
@@ -25,6 +32,18 @@
 		} finally {
 			ready = true;
 		}
+	}
+
+	onMount(() => {
+		void start();
+		// With no key configured there is no client to watch; start() reports it.
+		if (!isConfigured()) return;
+
+		// Without this an expired or revoked session leaves the holdings on screen.
+		return watchSession((event, next) => {
+			session = sessionAfter(event, next, session);
+			if (session) authError = null;
+		});
 	});
 
 	async function submit(event: SubmitEvent) {
@@ -51,11 +70,11 @@
 </script>
 
 <svelte:head>
-	<title>Lookout</title>
+	<title>{session === null ? 'Lookout' : pageTitle(page.route.id)}</title>
 </svelte:head>
 
 {#if !ready}
-	<p class="centred muted">Loading…</p>
+	<p class="centred muted" role="status">Loading…</p>
 {:else if session === null}
 	<main class="gate">
 		<form class="card" onsubmit={submit}>
@@ -97,14 +116,27 @@
 {:else}
 	<header class="chrome">
 		<nav>
-			<a href="/" class:current={page.url.pathname === '/'}>Portfolio</a>
-			<a href="/import" class:current={page.url.pathname.startsWith('/import')}>Import</a>
+			<a
+				href="/"
+				class:current={page.url.pathname === '/'}
+				aria-current={page.url.pathname === '/' ? 'page' : undefined}>Portfolio</a
+			>
+			<a
+				href="/import"
+				class:current={page.url.pathname.startsWith('/import')}
+				aria-current={page.url.pathname.startsWith('/import') ? 'page' : undefined}>Import</a
+			>
 		</nav>
 		<button type="button" onclick={leave}>Sign out</button>
 	</header>
 
 	<main>
-		{@render children()}
+		<!-- Rebuild the page for a different user or path. SvelteKit would otherwise
+		     reuse the component, carrying one holding's drafts and in-flight saves
+		     (or one user's data) over to the next. -->
+		{#key `${session.user.id} ${page.url.pathname}`}
+			{@render children()}
+		{/key}
 	</main>
 {/if}
 

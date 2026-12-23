@@ -243,6 +243,13 @@ the web's `kDebugMode`. Both conditions are required, so a dev build accidentall
 pointed at production can never send the seeded credential to it. Keep the two
 implementations in step; they exist to agree.
 
+**The layout follows auth events, not just the first read.** `watchSession` returns
+to the sign-in form when a session expires or is signed out in another tab.
+Sign-out falls back to `scope: 'local'` when the server can't be reached, because
+supabase-js otherwise leaves the session in browser storage. Pages are keyed on
+user id and path, so no page component outlives its user or its holding. A new
+route needs a title in `src/lib/ui/page-title.ts`; a test fails without one.
+
 Two things JavaScript makes sharper than Dart did:
 
 - **`URL().hostname` brackets an IPv6 host** (`[::1]`), where Dart's `Uri.host`
