@@ -152,9 +152,36 @@ environment, never in a committed file:
 - **Not tested against the live site** (2026-12-23), because no contact is set. The reader
   follows the SEC's ownership XML specification 5.6.
 
-**Waiting:** the House publishes a yearly index of its members' filings, but the trades
-themselves are in separate documents, and the site bars commercial use, so that needs
-settling first.
+**House members' trades, waiting on a decision.** Checked 2026-12-23; not legal advice.
+
+- **The law:** [5 U.S.C. 13107(c)](https://uscode.house.gov/us/usc/t5/s13107/) makes it
+  unlawful to obtain or use these reports for any unlawful purpose, for any commercial
+  purpose "other than by news and communications media for dissemination to the general
+  public", to set a credit rating, or to solicit money. The Attorney General can sue, and
+  the section sets a penalty of up to $10,000. The House Clerk's
+  [search page](https://disclosures-clerk.house.gov/FinancialDisclosure/ViewSearch) repeats
+  the ban.
+- **Automated access:** the Clerk's site has no robots.txt (HTTP 404), and no rule on
+  automated access was found on its disclosure pages. That is silence, not permission. The
+  [STOCK Act, section 8(b)](https://www.govinfo.gov/content/pkg/PLAW-112publ105/html/PLAW-112publ105.htm),
+  asked for a login with the user's name to download data. A
+  [2013 law](https://www.govinfo.gov/content/pkg/PLAW-113publ7/html/PLAW-113publ7.htm)
+  struck that, and the downloads need no login today.
+- **Format:** a [yearly ZIP](https://disclosures-clerk.house.gov/FinancialDisclosure) of XML
+  and text lists each filing's name, district, type, date and document number, not the
+  trades. Each trade report is a separate PDF. In the 2026 index, 535 filings have type P,
+  which appears to mean trade reports. Of three opened, one had readable text and two were
+  scanned images that would need OCR. Amounts are ranges, such as $1,001 to $15,000, and a
+  report can come [up to 45 days](https://ethics.house.gov/wp-content/uploads/2026/02/Final-CY-2025-PTR-Form-1.pdf)
+  after the trade.
+- **Unclear:** the section does not define "commercial purpose". It does not say whether
+  using the reports for one's own investments counts, or whether a tool that is later sold
+  would change the answer for data already collected.
+
+**Question for the owner:** will Lookout use House trade reports only for private,
+non-commercial reading, never in a paid product, client work, marketing or fundraising? And
+does your own investing count as non-commercial, or do you want a lawyer's answer first?
+Nothing is collected until this is answered.
 
 The Senate disclosure site refused an automated request, so it is not collected.
 
