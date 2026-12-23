@@ -82,10 +82,6 @@ class _ThesisEditorState extends State<_ThesisEditor> {
     super.dispose();
   }
 
-  /// Whether the sheet is still the top route. It stays mounted while it
-  /// animates away, and popping then would close the screen underneath.
-  bool get _isOpen => mounted && (ModalRoute.of(context)?.isCurrent ?? false);
-
   Future<void> _save() async {
     // The button only disables on the next frame, so a double tap gets here.
     if (_saving) return;
@@ -101,6 +97,11 @@ class _ThesisEditorState extends State<_ThesisEditor> {
       _error = null;
     });
 
+    // Whether the sheet is still the top route is asked of the route itself. The
+    // sheet stays mounted while it animates away, and popping then would close
+    // the screen underneath.
+    final route = ModalRoute.of(context)!;
+    final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final onSaved = widget.onSaved;
     try {
@@ -111,10 +112,10 @@ class _ThesisEditorState extends State<_ThesisEditor> {
         exitConditions: _blankToNull(_exit.text),
         conviction: _conviction,
       );
-      if (_isOpen) Navigator.of(context).pop();
+      if (route.isCurrent) navigator.pop();
       onSaved();
     } catch (_) {
-      if (!_isOpen) {
+      if (!mounted || !route.isCurrent) {
         messenger.showSnackBar(
           const SnackBar(
             content: Text("Couldn't save your thesis. Please write it again."),
