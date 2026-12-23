@@ -13,7 +13,24 @@ void main() {
     expect(formatSignedMoney(0), r'$0.00');
   });
 
+  test('formatSignedMoney does not sign an amount that rounds to zero', () {
+    expect(formatSignedMoney(0.1 + 0.2 - 0.3), r'$0.00');
+    expect(formatSignedMoney(-0.004), r'$0.00');
+    expect(formatSignedMoney(-0.01), r'-$0.01');
+  });
+
   group('formatShares', () {
+    // The ledger keeps eight decimals; a holding must never read as none.
+    test('never shows a real holding as zero shares', () {
+      expect(formatShares(0.00001), '0.00001');
+      expect(formatShares(0.00000001), '0.00000001');
+    });
+
+    test('groups thousands with or without a fraction', () {
+      expect(formatShares(1234), '1,234');
+      expect(formatShares(1234.5), '1,234.5');
+    });
+
     test('drops the decimal for whole share counts', () {
       expect(formatShares(9), '9');
       expect(formatShares(16), '16');

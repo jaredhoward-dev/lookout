@@ -145,6 +145,9 @@ the debug and profile manifests, so a release build without it cannot load anyth
 Timestamps are shown in the device's time zone; bare dates (trade and acquisition
 dates) keep their calendar day everywhere. Both go through `asDateOrNull`.
 
+Share counts show up to four decimals, or up to the ledger's eight when four would
+round a real holding to zero.
+
 ## Conventions and gotchas
 
 - **`pnpm dev:down` is pinned to this project's Supabase id.** This box runs more
