@@ -150,7 +150,11 @@ pointed at production must never send a hardcoded credential.
 - **`amount` is always a positive magnitude.** Direction lives in `type`, never in
   the sign. Adapters normalise on the way in so the FIFO replay never guesses.
 - **A `split` row carries its ratio in `quantity`** (4 = 4-for-1) and rescales open
-  lots in place, leaving total cost basis unchanged.
+  lots in place, leaving total cost basis unchanged. A reverse split is stored to 8
+  decimals (1-for-6 = 0.16666667) and replayed as exactly 1/N.
+- **Within one day the replay order is split, then shares in, then shares out.** An
+  import's rows share one `created_at`, so it cannot order them. A split takes effect
+  before the open, so a buy or `opening_balance` dated that day is already post-split.
 - **Holdings older than the export window need an `opening_balance` row.** Selling
   more than the ledger knows about is expected, not a bug — `recompute_positions()`
   floors the position at zero and treats the shortfall as zero-cost. The fix is a

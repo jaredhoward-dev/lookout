@@ -1,6 +1,6 @@
 -- recompute_positions(): FIFO cost-basis derivation.
 begin;
-select plan(14);
+select plan(20);
 
 -- Distinct ids so these never collide with seed.sql's dev portfolio.
 insert into auth.users (
@@ -20,7 +20,10 @@ insert into instruments (id, symbol, name) values
   ('00000000-0000-0000-0000-00000000f102', 'TSPLT', 'Split fixture'),
   ('00000000-0000-0000-0000-00000000f103', 'TOPEN', 'Opening-balance fixture'),
   ('00000000-0000-0000-0000-00000000f104', 'TOVER', 'Oversell fixture'),
-  ('00000000-0000-0000-0000-00000000f105', 'TDIV',  'Dividend fixture');
+  ('00000000-0000-0000-0000-00000000f105', 'TDIV',  'Dividend fixture'),
+  ('00000000-0000-0000-0000-00000000f106', 'TDAY',  'Day-trade fixture'),
+  ('00000000-0000-0000-0000-00000000f107', 'TSPDY', 'Split-day buy fixture'),
+  ('00000000-0000-0000-0000-00000000f108', 'TREV',  'Reverse-split fixture');
 
 -- ---------------------------------------------------------------------------
 -- Two lots, one partial sell. FIFO must consume the older lot first.
@@ -51,6 +54,21 @@ insert into transactions (user_id, instrument_id, type, trade_date, quantity, pr
 insert into transactions (user_id, instrument_id, type, trade_date, quantity, price, amount, fees, source, external_id) values
   ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000f105', 'buy',      '2026-01-01', 10, 20, 200, 0, 'manual', 'f-dv-b1'),
   ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000f105', 'dividend', '2026-02-01', 0, null, 7.5, 0, 'manual', 'f-dv-1');
+
+-- Same-day rows. now() is constant in a transaction, so these share created_at
+-- exactly as one import's rows do; the ids are chosen to sort the wrong way round.
+insert into transactions (id, user_id, instrument_id, type, trade_date, quantity, price, amount, fees, source, external_id) values
+  ('00000000-0000-0000-0000-00000000fd01', '00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000f106', 'sell',  '2026-04-01', 10, 110, 1100, 0, 'manual', 'f-dt-s1'),
+  ('00000000-0000-0000-0000-00000000fd02', '00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000f106', 'buy',   '2026-04-01', 10, 100, 1000, 0, 'manual', 'f-dt-b1'),
+  ('00000000-0000-0000-0000-00000000fd03', '00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000f107', 'buy',   '2026-04-01', 10, 400, 4000, 0, 'manual', 'f-sd-b1'),
+  ('00000000-0000-0000-0000-00000000fd04', '00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000f107', 'buy',   '2026-04-02', 4,  100, 400,  0, 'manual', 'f-sd-b2'),
+  ('00000000-0000-0000-0000-00000000fd05', '00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000f107', 'split', '2026-04-02', 4, null, null, 0, 'manual', 'f-sd-1');
+
+-- 1-for-6 does not fit in 8 decimals.
+insert into transactions (user_id, instrument_id, type, trade_date, quantity, price, amount, fees, source, external_id) values
+  ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000f108', 'buy',   '2026-04-01', 600, 1, 600, 0, 'manual', 'f-rv-b1'),
+  ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000f108', 'split', '2026-04-02', 1.0 / 6, null, null, 0, 'manual', 'f-rv-1'),
+  ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000f108', 'sell',  '2026-04-03', 100, 7, 700, 0, 'manual', 'f-rv-s1');
 
 select recompute_positions('00000000-0000-0000-0000-00000000f001');
 
@@ -111,12 +129,38 @@ select is(
   (select quantity from positions where instrument_id = '00000000-0000-0000-0000-00000000f105'),
   10::numeric(20,8), 'dividend: share count is untouched by a cash event');
 
+-- --- Same-day ordering ----------------------------------------------------
+select is(
+  (select quantity from positions where instrument_id = '00000000-0000-0000-0000-00000000f106'),
+  0::numeric(20,8), 'day trade: the sell consumes the shares bought that day');
+
+select is(
+  (select realized_pl from positions where instrument_id = '00000000-0000-0000-0000-00000000f106'),
+  100::numeric(20,8), 'day trade: profit is proceeds less cost, not the whole proceeds');
+
+select is(
+  (select quantity from positions where instrument_id = '00000000-0000-0000-0000-00000000f107'),
+  44::numeric(20,8), 'split day: shares bought that day are already post-split');
+
+select is(
+  (select cost_basis from positions where instrument_id = '00000000-0000-0000-0000-00000000f107'),
+  4400::numeric(20,8), 'split day: basis is the sum of what was paid');
+
+-- --- Reverse split ---------------------------------------------------------
+select is(
+  (select quantity from positions where instrument_id = '00000000-0000-0000-0000-00000000f108'),
+  0::numeric(20,8), 'reverse split: selling every share leaves no sliver open');
+
+select is(
+  (select realized_pl from positions where instrument_id = '00000000-0000-0000-0000-00000000f108'),
+  100::numeric(20,8), 'reverse split: basis carries through a ratio that does not fit in 8 decimals');
+
 -- --- Idempotency -----------------------------------------------------------
 select recompute_positions('00000000-0000-0000-0000-00000000f001');
 
 select is(
   (select sum(quantity) from positions where user_id = '00000000-0000-0000-0000-00000000f001'),
-  56::numeric(20,8), 'recompute is idempotent: 5 + 16 + 25 + 0 + 10');
+  100::numeric(20,8), 'recompute is idempotent: 5 + 16 + 25 + 0 + 10 + 0 + 44 + 0');
 
 select * from finish();
 rollback;
