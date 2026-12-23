@@ -7,6 +7,12 @@ void main() {
     expect(formatMoney(0), r'$0.00');
   });
 
+  test('formatMoney does not sign an amount that rounds to zero', () {
+    expect(formatMoney(-0.004), r'$0.00');
+    expect(formatMoney(-0.0), r'$0.00');
+    expect(formatMoney(-12.5), r'-$12.50');
+  });
+
   test('formatSignedMoney makes direction explicit', () {
     expect(formatSignedMoney(240), r'+$240.00');
     expect(formatSignedMoney(-240), r'-$240.00');
@@ -19,11 +25,19 @@ void main() {
     expect(formatSignedMoney(-0.01), r'-$0.01');
   });
 
+  test('moneySign agrees with the sign formatSignedMoney shows', () {
+    expect(moneySign(240), 1);
+    expect(moneySign(-240), -1);
+    expect(moneySign(0), 0);
+    expect(moneySign(0.1 + 0.2 - 0.3), 0);
+    expect(moneySign(-0.004), 0);
+  });
+
   group('formatShares', () {
-    // The ledger keeps eight decimals; a holding must never read as none.
+    // An open holding must never read as "0 shares".
     test('never shows a real holding as zero shares', () {
-      expect(formatShares(0.00001), '0.00001');
-      expect(formatShares(0.00000001), '0.00000001');
+      expect(formatShares(0.00001), '<0.0001');
+      expect(formatShares(0), '0');
     });
 
     test('groups thousands with or without a fraction', () {

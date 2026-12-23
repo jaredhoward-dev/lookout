@@ -247,9 +247,7 @@ class _PositionHeader extends StatelessWidget {
                 StatTile(
                   label: 'REALIZED P/L',
                   value: formatSignedMoney(position.realizedPl),
-                  tone: position.realizedPl > 0
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.error,
+                  tone: moneyTone(position.realizedPl, theme.colorScheme),
                 ),
               ],
               const SizedBox(height: 12),

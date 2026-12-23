@@ -145,8 +145,9 @@ the debug and profile manifests, so a release build without it cannot load anyth
 Timestamps are shown in the device's time zone; bare dates (trade and acquisition
 dates) keep their calendar day everywhere. Both go through `asDateOrNull`.
 
-Share counts show up to four decimals, or up to the ledger's eight when four would
-round a real holding to zero.
+`core/formatting.dart` matches the web app's `core/formatting.ts`; change them
+together. An amount that rounds to zero shows no sign or colour, and a holding too
+small for four decimals shows as `<0.0001`, never `0`.
 
 A note or thesis save that fails always says so, and a save that finishes after the
 user has moved on must check the screen is still there before touching it.

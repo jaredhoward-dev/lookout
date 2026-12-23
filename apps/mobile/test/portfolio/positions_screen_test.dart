@@ -113,4 +113,23 @@ void main() {
 
     expect(find.text('AAPL'), findsOneWidget);
   });
+
+  // 0.1 + 0.2 - 0.3 leaves 5.5e-17, which is not a gain.
+  testWidgets('a realized total that rounds to zero is not coloured', (
+    tester,
+  ) async {
+    final repo = FakePortfolioRepository(
+      positionsResult: [
+        for (final realized in [0.1, 0.2, -0.3])
+          buildPosition(instrumentId: '$realized', realizedPl: realized),
+      ],
+    );
+    await pumpPositions(tester, repo);
+
+    final tile = tester.widget<StatTile>(
+      find.widgetWithText(StatTile, 'REALIZED'),
+    );
+    expect(tile.value, r'$0.00');
+    expect(tile.tone, isNull);
+  });
 }

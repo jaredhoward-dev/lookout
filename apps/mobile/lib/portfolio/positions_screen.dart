@@ -122,11 +122,7 @@ class _PortfolioSummary extends StatelessWidget {
               StatTile(
                 label: 'REALIZED',
                 value: formatSignedMoney(realized),
-                tone: realized == 0
-                    ? null
-                    : realized > 0
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.error,
+                tone: moneyTone(realized, theme.colorScheme),
               ),
               StatTile(label: 'HOLDINGS', value: '$openCount'),
             ],
@@ -192,9 +188,10 @@ class _PositionRow extends StatelessWidget {
                   style: theme.textTheme.labelSmall
                       ?.merge(tabularFigures)
                       .copyWith(
-                        color: position.realizedPl > 0
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.error,
+                        color: moneyTone(
+                          position.realizedPl,
+                          theme.colorScheme,
+                        ),
                       ),
                 ),
             ],
