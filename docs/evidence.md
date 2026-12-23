@@ -66,6 +66,23 @@ and revenge. Keep the one or two that best explain what was actually done. Priva
 counts only when it is documented and bears on public power; rumours are never reported. A motive says where to look; records say what happened. A motive
 inferred only from who benefits is at most **Claimed**.
 
+## Ask what happened last time
+
+People and their motives change slowly, so past cases are often the best guide there is.
+Patterns repeat; exact events do not. For each agenda:
+
+1. **List every similar case,** not only the famous ones. Include the times it started the
+   same way and ended differently.
+2. **Say why it happened,** not only what happened. A match without a shared cause is a
+   coincidence.
+3. **Start from how often.** If two in ten similar cases ended badly, begin near 20% and
+   move only for a stated reason.
+4. **Write down what is different now,** as seriously as what is the same.
+5. **Check who is telling it.** Leaders pick the comparison that suits them, and the
+   popular version is often wrong.
+
+"History repeats itself" is a reason to look, never proof of what comes next.
+
 ## Two sides, not false balance
 
 There are often more than two sides, and they are not always equally right. Hear each
