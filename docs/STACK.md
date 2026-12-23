@@ -275,6 +275,11 @@ than comparing a total with `0`.
 **An import reply is checked, not cast.** A 200 that isn't an `ImportResult` is an
 error on the import screen, never zero counts or an empty skipped list.
 
+**A screen with a form on it loads through `src/lib/core/loader.ts`, not
+`{#await}`.** `{#await}` unmounts its content on every refresh, which used to
+throw away a thesis draft when a note was saved. The loader keeps the last value,
+flags a failed refresh, and ignores responses a newer request has overtaken.
+
 **Revising a thesis calls the `supersede_thesis` RPC** — never an update on the
 row. The form starts with a blank rationale and carries the entry/exit conditions
 over, same as the mobile editor and for the same reason (see "theses are
@@ -282,8 +287,8 @@ append-only" above).
 
 **Tests are vitest, co-located** beside the module they cover
 (`json.test.ts` next to `json.ts`), so the glob in `vite.config.ts` recurses.
-They cover the numeric parsing, the loopback auth gate, the row parsers and the
-portfolio summary maths — the logic that is wrong silently. The Svelte components
+They cover the parsing, formatting, session, import and loading logic, the
+portfolio summary maths and the colour contrast — what is wrong silently. The Svelte components
 are not unit-tested; they are thin renderers over those modules.
 
 ### Gotcha: the local edge runtime serves no functions
