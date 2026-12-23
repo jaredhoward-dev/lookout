@@ -187,7 +187,7 @@ The Senate disclosure site refused an automated request, so it is not collected.
 
 **Built rather than adopted:** general feed readers (Miniflux, Huginn) are servers
 to run, and would still need code to fetch each document's full text. This is a
-small script with no dependencies. Looked at again on 2026-12-23, at 16 sources:
+small script with no dependencies. Looked at again on 2026-12-23, at 17 sources:
 kept, because several of them are JSON APIs, web pages or a data file that a feed reader
 cannot read.
 
