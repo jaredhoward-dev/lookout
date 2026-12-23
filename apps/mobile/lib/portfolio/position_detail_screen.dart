@@ -120,6 +120,10 @@ class _PositionDetailScreenState extends State<PositionDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final position = widget.position;
+    final nameStyle = Theme.of(context).textTheme.bodySmall!;
+    final nameHeight =
+        MediaQuery.textScalerOf(context).scale(nameStyle.fontSize!) *
+        nameStyle.height!;
 
     return Scaffold(
       appBar: AppBar(
@@ -127,12 +131,15 @@ class _PositionDetailScreenState extends State<PositionDetailScreen> {
         bottom: position.name == null
             ? null
             : PreferredSize(
-                preferredSize: const Size.fromHeight(20),
+                // Tracks the text size; a fixed height would squeeze the title.
+                preferredSize: Size.fromHeight(nameHeight + 8),
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: Text(
                     position.name!,
-                    style: Theme.of(context).textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: nameStyle,
                   ),
                 ),
               ),
@@ -209,24 +216,31 @@ class _PositionHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  StatTile(
-                    label: 'SHARES',
-                    value: formatShares(position.quantity),
-                  ),
-                  StatTile(
-                    label: 'COST BASIS',
-                    value: formatMoney(position.costBasis),
-                  ),
-                  StatTile(
-                    label: 'AVG COST',
-                    value: position.avgCost == null
-                        ? '—'
-                        : formatMoney(position.avgCost!),
-                  ),
-                ],
+              // Wraps rather than overflowing on a narrow screen or at large
+              // text; full width so the figures still spread out.
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 16,
+                  runSpacing: 12,
+                  children: [
+                    StatTile(
+                      label: 'SHARES',
+                      value: formatShares(position.quantity),
+                    ),
+                    StatTile(
+                      label: 'COST BASIS',
+                      value: formatMoney(position.costBasis),
+                    ),
+                    StatTile(
+                      label: 'AVG COST',
+                      value: position.avgCost == null
+                          ? '—'
+                          : formatMoney(position.avgCost!),
+                    ),
+                  ],
+                ),
               ),
               if (position.realizedPl != 0) ...[
                 const SizedBox(height: 16),
@@ -271,23 +285,27 @@ class _ThesisCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Text(
-                    isLive
-                        ? 'Written ${formatDate(thesis.writtenAt)}'
-                        : '${formatDate(thesis.writtenAt)} — superseded ${formatDate(thesis.supersededAt)}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (thesis.conviction != null)
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 4,
+                  children: [
                     Text(
-                      'Conviction ${thesis.conviction}/5',
-                      style: theme.textTheme.labelSmall,
+                      isLive
+                          ? 'Written ${formatDate(thesis.writtenAt)}'
+                          : '${formatDate(thesis.writtenAt)} — superseded ${formatDate(thesis.supersededAt)}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                ],
+                    if (thesis.conviction != null)
+                      Text(
+                        'Conviction ${thesis.conviction}/5',
+                        style: theme.textTheme.labelSmall,
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
               Text(

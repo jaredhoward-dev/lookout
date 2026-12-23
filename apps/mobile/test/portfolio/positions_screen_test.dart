@@ -97,4 +97,20 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
     expect(find.textContaining('Exception'), findsNothing);
   });
+
+  // Imports happen on the web app, so the empty screen must be able to notice.
+  testWidgets('pulling down on the empty state looks again', (tester) async {
+    final repo = FakePortfolioRepository();
+    await pumpPositions(tester, repo);
+
+    repo.positionsResult = [buildPosition()];
+    await tester.fling(
+      find.textContaining('Import a broker CSV'),
+      const Offset(0, 400),
+      1000,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('AAPL'), findsOneWidget);
+  });
 }

@@ -154,6 +154,10 @@ user has moved on must check the screen is still there before touching it.
 The thesis sheet reports a save through a callback, not its result: the write can
 land after the sheet was dismissed, and the position still has to refresh.
 
+Figures wrap instead of overflowing: every screen has to fit 320 px at twice the
+default text size (`test/portfolio/small_screen_test.dart`). An empty portfolio can
+be pulled to refresh, since imports happen on the web app.
+
 ## Conventions and gotchas
 
 - **`pnpm dev:down` is pinned to this project's Supabase id.** This box runs more
