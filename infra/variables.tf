@@ -33,7 +33,7 @@ variable "bootstrap_slug" {
     surfaces as a plan-time "role not found" error.
   EOT
   type        = string
-  default     = "project-stocks"
+  default     = "lookout"
 }
 
 variable "site_url" {

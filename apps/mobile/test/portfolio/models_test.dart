@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:project_stocks/journal/models.dart';
-import 'package:project_stocks/portfolio/models.dart';
+import 'package:lookout/journal/models.dart';
+import 'package:lookout/portfolio/models.dart';
 
 void main() {
   group('Position.fromJson', () {

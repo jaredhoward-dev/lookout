@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:project_stocks/core/dev_auto_login.dart';
+import 'package:lookout/core/dev_auto_login.dart';
 
 void main() {
   const email = 'investor@test.com';

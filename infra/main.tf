@@ -32,7 +32,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project     = "project-stocks"
+      Project     = "lookout"
       ManagedBy   = "terraform"
       Environment = "production"
     }
@@ -47,7 +47,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project     = "project-stocks"
+      Project     = "lookout"
       ManagedBy   = "terraform"
       Environment = "production"
     }
@@ -55,5 +55,5 @@ provider "aws" {
 }
 
 locals {
-  project = "project-stocks"
+  project = "lookout"
 }

@@ -1,6 +1,6 @@
-import 'package:project_stocks/journal/models.dart';
-import 'package:project_stocks/portfolio/models.dart';
-import 'package:project_stocks/portfolio/portfolio_repository.dart';
+import 'package:lookout/journal/models.dart';
+import 'package:lookout/portfolio/models.dart';
+import 'package:lookout/portfolio/portfolio_repository.dart';
 
 /// In-memory repository for widget tests. Records writes so a test can assert
 /// what the UI asked for, not just what it rendered.

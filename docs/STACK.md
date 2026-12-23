@@ -1,6 +1,11 @@
-# Stack — project-stocks
+# Stack — Lookout
 
-Personal portfolio tracker and thesis journal. Reads holdings, keeps notes and
+Watches where the world is heading and ties it to decisions. Two parts: the signal
+collector (`docs/signals.md`), and a personal portfolio tracker and thesis journal,
+which is what the rest of this file covers. Formerly `project-stocks`; the local
+Supabase `project_id` keeps that name because database volumes are stored under it.
+
+The tracker reads holdings, keeps notes and
 theses against each position, fires condition-based reminders, and layers an AI
 research assistant over the lot. **Read + notify only — it never places trades.**
 
@@ -48,6 +53,8 @@ pnpm test                    # everything
 pnpm test:backend:unit       # deno tests (edge functions, ingest adapters)
 pnpm test:backend:db         # pgTAP (schema, FIFO derivation, RLS)
 pnpm test:mobile             # flutter test
+pnpm test:signals            # signal collector (offline)
+pnpm signals:collect         # archive new speeches and government actions
 pnpm check                   # typecheck edge functions + analyze/format Dart
 pnpm gen:types               # regenerate database.types.ts from the live schema
 ```
@@ -68,12 +75,12 @@ loads last and wins — never edit the committed `.env.development`.
 
 ### Deploy bootstrap (AWS — only when you're ready to ship)
 
-`project-stocks` is a **new** in-org account, so the standard script applies (unlike
+`lookout` is a **new** in-org account, so the standard script applies (unlike
 `project-running`, which was invited in and lacks `OrganizationAccountAccessRole`).
 
 ```bash
-~/github/templates/scripts/new-project-account.sh project-stocks
-cd ~/github/infra-secrets && ./bin/sops-init.sh --project project-stocks --region <region>
+~/github/templates/scripts/new-project-account.sh lookout
+cd ~/github/infra-secrets && ./bin/sops-init.sh --project lookout --region <region>
 ```
 
 Take `create_subdomain = true` for `stocks.jaredhoward.com`, delegated from the
