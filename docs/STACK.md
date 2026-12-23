@@ -257,6 +257,10 @@ Two things JavaScript makes sharper than Dart did:
   12th trade as the 11th. `asDateOrNull` builds date-only values from local
   components, matching `DateTime.parse`, and refuses anything not ISO-shaped.
 
+**Design tokens are held to WCAG AA by a test.** `src/lib/ui/contrast.test.ts`
+computes contrast from `app.css` in both colour schemes. Text fields use
+`--control-border` (3:1); `--border` is decorative and too faint for a control.
+
 **Revising a thesis calls the `supersede_thesis` RPC** — never an update on the
 row. The form starts with a blank rationale and carries the entry/exit conditions
 over, same as the mobile editor and for the same reason (see "theses are
