@@ -200,3 +200,49 @@ Deno.test("a failed token exchange does not leak the key into the error", async 
   assert(error.message.includes("400"));
   assert(!error.message.includes("PRIVATE KEY"), "the private key reached an error message");
 });
+
+Deno.test("a dropped connection to one device does not undo a delivery to another", async () => {
+  const account = await throwawayServiceAccount();
+  const sender = senderWith(account.json, (url, init) => {
+    if (url.includes("/token")) return okHandler(url);
+    if (JSON.parse(String(init.body)).message.token === "device-2") {
+      throw new TypeError("connection reset");
+    }
+    return new Response("{}", { status: 200 });
+  }, []);
+
+  // Throwing here would defer the job, and the retry would notify device-1 twice.
+  const outcome = await sender.send({ ...DELIVERY, pushTokens: ["device-1", "device-2"] });
+  assertEquals(outcome.delivered, true);
+});
+
+Deno.test("a dropped connection to the only device is retryable and says why", async () => {
+  const account = await throwawayServiceAccount();
+  const sender = senderWith(account.json, (url) => {
+    if (url.includes("/token")) return okHandler(url);
+    throw new TypeError("connection reset");
+  }, []);
+
+  const outcome = await sender.send(DELIVERY);
+  assertEquals(outcome.delivered, false);
+  assertEquals(outcome.retryable, true);
+  assert(outcome.reason?.includes("connection reset"));
+});
+
+Deno.test("a long review note is shortened to fit FCM's 4096-byte payload", async () => {
+  const account = await throwawayServiceAccount();
+
+  for (const unit of ["a", "\u8ad6", "\u{1F4C8}"]) {
+    const recorded: Recorded[] = [];
+    await senderWith(account.json, okHandler, recorded).send({
+      ...DELIVERY,
+      context: { kind: "thesis_review", symbol: "AAPL", note: `x${unit.repeat(5_000)}` },
+    });
+
+    const bytes = new TextEncoder().encode(recorded[1].body).length;
+    assert(bytes <= 4_096, `${bytes} bytes is over the FCM limit`);
+    const body = JSON.parse(recorded[1].body).message.notification.body as string;
+    assert(body.endsWith("\u2026"));
+    assert(body.isWellFormed(), "the cut split a surrogate pair");
+  }
+});

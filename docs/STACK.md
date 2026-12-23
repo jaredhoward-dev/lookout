@@ -558,6 +558,10 @@ POST /functions/v1/deliver-alerts   → { claimed, delivered, alreadyDelivered, 
 - **A named provider with a missing key is an error, not a fallback.** Quietly
   serving stub prices to a live portfolio — and firing real alerts off them — is
   worse than a refresh that refuses to run.
+- **One device's failure never escapes the push send.** A dropped connection
+  counts against that device only; throwing would defer the job and notify the
+  devices already reached a second time. The body is shortened to 1,000 characters
+  because FCM refuses a message over 4096 bytes and a thesis note has no limit.
 - **Push tokens live on `alert_preferences.push_tokens`,** not in a device
   registry table: a token is a per-user preference with no lifecycle of its own,
   and the set is single digits.

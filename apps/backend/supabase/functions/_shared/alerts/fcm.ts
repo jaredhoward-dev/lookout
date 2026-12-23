@@ -26,6 +26,12 @@ const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const TOKEN_TTL_SECONDS = 3_600;
 /** Re-mint a little early rather than race the expiry mid-pass. */
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
+/**
+ * FCM refuses a message over 4096 bytes with the same 400 it uses for a bad
+ * token, and a thesis note has no length limit. At most 3 bytes per UTF-16 unit,
+ * this leaves room for the rest of the message.
+ */
+const MAX_BODY_LENGTH = 1_000;
 
 export interface FcmServiceAccount {
   clientEmail: string;
@@ -77,6 +83,12 @@ function base64Url(bytes: Uint8Array): string {
 
 function encodeJson(value: unknown): string {
   return base64Url(new TextEncoder().encode(JSON.stringify(value)));
+}
+
+/** Shorten to MAX_BODY_LENGTH without cutting a surrogate pair in half. */
+function clip(text: string): string {
+  if (text.length <= MAX_BODY_LENGTH) return text;
+  return `${text.slice(0, MAX_BODY_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, "")}\u2026`;
 }
 
 /** PEM (PKCS#8) → DER. */
@@ -137,39 +149,45 @@ export class FcmPushSender implements AlertSender {
     const errors: string[] = [];
 
     for (const deviceToken of delivery.pushTokens) {
-      const response = await this.#fetch(
-        `${this.#fcmBaseUrl}/v1/projects/${encodeURIComponent(this.#projectId)}/messages:send`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            message: {
-              token: deviceToken,
-              notification: { title, body },
-              data: {
-                alert_event_id: delivery.alertEventId,
-                kind: String(delivery.context.kind ?? ""),
-              },
+      try {
+        const response = await this.#fetch(
+          `${this.#fcmBaseUrl}/v1/projects/${encodeURIComponent(this.#projectId)}/messages:send`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
             },
-          }),
-        },
-      );
+            body: JSON.stringify({
+              message: {
+                token: deviceToken,
+                notification: { title, body: clip(body) },
+                data: {
+                  alert_event_id: delivery.alertEventId,
+                  kind: String(delivery.context.kind ?? ""),
+                },
+              },
+            }),
+          },
+        );
 
-      if (response.ok) {
-        delivered++;
-        continue;
-      }
+        if (response.ok) {
+          delivered++;
+          continue;
+        }
 
-      const detail = await response.text();
-      // 404 UNREGISTERED / 400 INVALID_ARGUMENT mean this device is gone. That is
-      // not a reason to retry the event — it is a reason to drop the token.
-      if (response.status === 404 || response.status === 400) {
-        stale++;
-      } else {
-        errors.push(`${response.status} ${detail.slice(0, 200)}`);
+        const detail = await response.text();
+        // 404 UNREGISTERED / 400 INVALID_ARGUMENT mean this device is gone. That is
+        // not a reason to retry the event — it is a reason to drop the token.
+        if (response.status === 404 || response.status === 400) {
+          stale++;
+        } else {
+          errors.push(`${response.status} ${detail.slice(0, 200)}`);
+        }
+      } catch (error) {
+        // A dropped connection is this device's failure alone. Letting it escape
+        // would defer the whole job and re-notify devices already sent to.
+        errors.push(error instanceof Error ? error.message : String(error));
       }
     }
 
