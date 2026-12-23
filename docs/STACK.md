@@ -339,7 +339,12 @@ client already has that).
 Notable statuses: `403 disclosure_required` (see below), `422 empty_journal`
 (nothing to summarise — refused rather than handed to a model to invent),
 `503 model_not_installed` (the local model needs pulling; the body names the
-exact `ollama pull` command).
+exact `ollama pull` command), `503 ai_unavailable` (the provider is not
+configured, for example Anthropic with no key; refused before any request goes
+out), `502 incomplete_response` (the model was cut off, refused, or the
+connection dropped, given in `reason`; nothing is saved), and
+`502 provider_failed` (any other provider error, an unreachable one included).
+The mapping is `_shared/ai/failures.ts`.
 
 ### Consent is checked on the server
 
@@ -392,6 +397,10 @@ pnpm dev:ai:pull      # ollama pull $AI_MODEL
   `<CONTEXT>` / `</CONTEXT>`, which the system prompt names as a data boundary,
   and those markers are stripped from user text on the way in so a note cannot
   close the block early.
+- **A digest is stored only if the model finished it.** Each provider checks its
+  stop reason and raises `IncompleteResponseError` otherwise, because a cut-off
+  digest reads like a whole one. `DEFAULT_MAX_TOKENS` is a spend ceiling and has
+  to leave room for thinking, which counts against it on current Claude models.
 - **Every context lane scopes `user_id` explicitly.** The store runs with the
   service role, which bypasses RLS — there is no policy underneath to catch a
   query that forgot the filter.
