@@ -261,6 +261,10 @@ Two things JavaScript makes sharper than Dart did:
 computes contrast from `app.css` in both colour schemes. Text fields use
 `--control-border` (3:1); `--border` is decorative and too faint for a control.
 
+**An amount that displays as zero has no sign and no colour.** Summed P/L carries
+floating-point residue, so use `formatSignedMoney` and `moneyTone` together rather
+than comparing a total with `0`.
+
 **Revising a thesis calls the `supersede_thesis` RPC** — never an update on the
 row. The form starts with a blank rationale and carries the entry/exit conditions
 over, same as the mobile editor and for the same reason (see "theses are
