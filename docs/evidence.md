@@ -104,6 +104,10 @@ Every important claim carries one:
 | **Disputed** | Credible sources disagree; both cases are given |
 | **Claimed** | One interested party says so and nothing else supports it yet |
 | **Unknown** | Not enough to say. A valid answer, and better than a guess |
+| **False** | Strong evidence against it, such as records, a court finding or physical proof |
+
+Looked and found nothing? Write "no evidence found" and say where you looked. That is not
+the same as **False**.
 
 A decision needs **Confirmed** or **Likely**. A **Claimed** item never drives one.
 
