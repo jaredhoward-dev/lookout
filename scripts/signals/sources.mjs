@@ -5,8 +5,11 @@
  *
  * `list` turns the feed body into items: { id, title, date, url, text?, textUrl? }.
  * An item with `text` is complete; otherwise the collector fetches `textUrl` and
- * passes the page through `extract`.
+ * passes the page through `extract`. A source that needs settings or several feeds
+ * has `open` instead, returning { items, failures } or { notConfigured }; its items
+ * may have `load`, which fetches the text.
  */
+import { form4Source } from "./form4.mjs";
 import { deliveredDate, htmlToText, isoDate, parseCsv, parseRss, slug } from "./parse.mjs";
 
 const FEDERAL_REGISTER =
@@ -296,4 +299,7 @@ export const SOURCES = [
       }),
     extract: conflictTotals,
   },
+
+  // Company insiders' trades; off until configured.
+  form4Source(),
 ];

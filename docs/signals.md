@@ -122,11 +122,41 @@ Checked for other governments, energy and conflict on 2026-12-23, and left out:
 reliable sources than Wikipedia. Encyclopedias can point to a primary source; a brief
 cites the primary source itself.
 
-**Waiting:** SEC Form 4 (company insiders buying and selling) refuses automated
-readers that do not declare a contact, which will come from the environment. The Senate disclosure site refused an automated
-request. The House publishes a yearly index of its members' filings, but the trades
-themselves are in separate documents, and
-the site bars commercial use, so that needs settling first.
+**Company insiders' trades (SEC Form 4), off until configured:** officers, directors and
+10% owners must report trades in their own company's shares by the end of the
+[second business day](https://www.sec.gov/files/form4.pdf). Set both variables in the
+environment, never in a committed file:
+
+| Variable | Holds |
+| --- | --- |
+| `LOOKOUT_SEC_CONTACT` | A name and email, such as `Example Name name@example.com`. The SEC asks automated readers to [declare one](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) as the User-Agent |
+| `LOOKOUT_SEC_COMPANIES` | The companies to follow, as [CIK numbers](https://www.sec.gov/search-filings/cik-lookup) separated by commas |
+
+- **Until both are set** the source makes no request. A full run prints `NOT CONFIGURED`
+  and still succeeds; `--source insider-trades` exits 1. A bad value always fails.
+- **The contact** goes only to sec.gov, and is never logged or saved.
+- **A list of companies, not every filing:** filings for the whole market would bury the
+  few that matter. The list stays out of this public repo because it can show what
+  somebody owns. Each run looks back one year, which is as far as the SEC's list of
+  recent filings [always reaches](https://www.sec.gov/search-filings/edgar-application-programming-interfaces).
+- **Speed:** 5 requests a second. The SEC's limit is
+  [10 for all of a user's machines](https://www.sec.gov/about/privacy-information). After
+  a 403 or 429 the run asks for nothing more.
+- **Reading one:** [codes](https://www.sec.gov/edgar/searchedgar/ownershipformcodes.html) P
+  and S are listed first. They cover private deals as well as the open market, and the form
+  does not say which. Grants, option exercises and shares withheld for tax are listed apart,
+  because they are mostly not a choice to buy or sell. A sale under a plan arranged in
+  advance (Rule 10b5-1) says little about what the insider thinks today.
+- **An amendment (4/A)** is its own file beside the original. It holds only added or
+  corrected lines, so read the two together and do not count both.
+- **Not tested against the live site** (2026-12-23), because no contact is set. The reader
+  follows the SEC's ownership XML specification 5.6.
+
+**Waiting:** the House publishes a yearly index of its members' filings, but the trades
+themselves are in separate documents, and the site bars commercial use, so that needs
+settling first.
+
+The Senate disclosure site refused an automated request, so it is not collected.
 
 **Built rather than adopted:** general feed readers (Miniflux, Huginn) are servers
 to run, and would still need code to fetch each document's full text. This is a

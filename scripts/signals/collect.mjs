@@ -7,6 +7,8 @@
  * Writes <out>/<source>/<year>/<date>-<id>.md and never changes or deletes a file
  * that exists: pages get edited and removed, and the archive is the record.
  * Exits 1 if any source or document failed, after saving everything that worked.
+ * A source that needs settings it does not have is reported and is not a failure,
+ * unless it was asked for by name.
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -44,12 +46,19 @@ function render(source, item, date, text) {
   return `---\n${lines.join("\n")}\n---\n\n${text}\n`;
 }
 
-export async function collectSource(source, { out, limit = Infinity, fetchImpl = fetch }) {
+export async function collectSource(source, { out, limit = Infinity, fetchImpl = fetch, env = process.env }) {
   const result = { source: source.id, listed: 0, saved: [], failures: [] };
   let items;
   try {
-    items = source.list(await get(source.feed, fetchImpl));
-    if (items.length === 0 && !source.mayBeEmpty) throw new Error("feed listed nothing");
+    if (source.open) {
+      const opened = await source.open({ env, fetchImpl });
+      if (opened.notConfigured) return { ...result, notConfigured: opened.notConfigured };
+      items = opened.items;
+      result.failures.push(...opened.failures.map((failure) => `${source.id}: ${failure}`));
+    } else {
+      items = source.list(await get(source.feed, fetchImpl));
+      if (items.length === 0 && !source.mayBeEmpty) throw new Error("feed listed nothing");
+    }
   } catch (error) {
     result.failures.push(`${source.id}: ${error.message}`);
     return result;
@@ -66,14 +75,13 @@ export async function collectSource(source, { out, limit = Infinity, fetchImpl =
       : have.has(`${item.date}-${item.id}.md`);
   const queue = items.filter((item) => !known(item)).slice(0, limit);
 
-  const feedHost = new URL(source.feed).host;
   const save = async (item) => {
     try {
-      let text = item.text;
+      let text = item.load ? await item.load() : item.text;
       if (text === undefined) {
         // The address came from the feed; never follow it to another site.
         const target = new URL(item.textUrl);
-        if (target.protocol !== "https:" || target.host !== feedHost) {
+        if (target.protocol !== "https:" || target.host !== new URL(source.feed).host) {
           throw new Error(`refusing to fetch from ${target.host}`);
         }
         text = source.extract(await get(target.href, fetchImpl));
@@ -101,6 +109,10 @@ export async function collectSource(source, { out, limit = Infinity, fetchImpl =
   return result;
 }
 
+/** Asked for by name, a source that cannot run is a failure; in a full run it is a note. */
+export const runFailed = (results, named) =>
+  results.some((result) => result.failures.length > 0 || (named && result.notConfigured));
+
 async function main() {
   const { values } = parseArgs({
     options: { out: { type: "string" }, source: { type: "string" }, limit: { type: "string" } },
@@ -117,12 +129,16 @@ async function main() {
   }
 
   const results = await Promise.all(chosen.map((source) => collectSource(source, { out, limit })));
-  for (const { source, listed, saved, failures } of results) {
+  for (const { source, listed, saved, failures, notConfigured } of results) {
+    if (notConfigured) {
+      console.log(`${source}: NOT CONFIGURED, nothing collected: ${notConfigured}`);
+      continue;
+    }
     console.log(`${source}: ${listed} listed, ${saved.length} new, ${failures.length} failed`);
     for (const path of saved) console.log(`  + ${path}`);
     for (const failure of failures) console.error(`  ! ${failure}`);
   }
-  if (results.some((result) => result.failures.length > 0)) process.exitCode = 1;
+  if (runFailed(results, Boolean(values.source))) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
