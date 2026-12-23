@@ -18,6 +18,24 @@ rules apply to every brief, prediction and journal entry.
 6. **Two independent sources** before a disputed fact is called confirmed. Independent
    means different evidence, and preferably different interests.
 
+## Look for the hidden motive, every time
+
+Start by assuming everyone involved wants to win and is not telling the whole story.
+That includes officials, their opponents, companies, activists and the press. For each
+agenda, write down:
+
+1. **The stated reason,** and the reason they would rather not say.
+2. **Who gains privately:** money, votes, power, protection from blame. Check donations,
+   lobbying records, contracts, share trades, family ties and jobs taken afterwards.
+3. **The strongest hidden-plan theory,** stated fairly.
+4. **What it would leave behind if true:** documents, payments, meetings, testimony,
+   odd timing. Then look for those things, and say what was found and what was not.
+
+A selfish motive is common, and is not proof of a plan. Keep three things apart: people
+each chasing their own gain, people hiding what they are doing, and people secretly
+working together. Each needs more evidence than the one before. "We looked and found
+nothing" is reported as that, never as "there is nothing".
+
 ## Two sides, not false balance
 
 There are often more than two sides, and they are not always equally right. Hear each
