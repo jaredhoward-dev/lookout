@@ -272,6 +272,9 @@ computes contrast from `app.css` in both colour schemes. Text fields use
 floating-point residue, so use `formatSignedMoney` and `moneyTone` together rather
 than comparing a total with `0`.
 
+**An import reply is checked, not cast.** A 200 that isn't an `ImportResult` is an
+error on the import screen, never zero counts or an empty skipped list.
+
 **Revising a thesis calls the `supersede_thesis` RPC** — never an update on the
 row. The form starts with a blank rationale and carries the entry/exit conditions
 over, same as the mobile editor and for the same reason (see "theses are

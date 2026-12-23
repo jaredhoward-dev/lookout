@@ -1,5 +1,12 @@
 <script lang="ts">
-	import { importTransactions, type ImportResult, type ImportSource } from '#lib/ingest/import-client.ts';
+	import {
+		describeResult,
+		importTransactions,
+		nothingSkippedMessage,
+		rowLabel,
+		type ImportResult,
+		type ImportSource
+	} from '#lib/ingest/import-client.ts';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import StatTile from '#lib/ui/StatTile.svelte';
@@ -41,11 +48,22 @@
 </p>
 
 <div class="picker card">
-	<input type="file" accept=".csv,text/csv" onchange={pick} />
+	<!-- Locked while importing: the result would land under a different file's name. -->
+	<input
+		type="file"
+		accept=".csv,text/csv"
+		aria-label="Transactions CSV file"
+		onchange={pick}
+		disabled={running}
+	/>
 	<button class="primary" type="button" onclick={upload} disabled={!file || running}>
 		{running ? 'Importing…' : 'Import'}
 	</button>
 </div>
+
+<p class="sr-only" role="status">
+	{running ? 'Importing…' : result ? describeResult(result) : ''}
+</p>
 
 {#if error}
 	<p class="warn card" role="alert">{error}</p>
@@ -72,12 +90,13 @@
 
 	<SectionHeader title="Skipped rows" />
 	{#if result.skipped.length === 0}
-		<EmptyState message="Nothing skipped — every row in the file was understood." />
+		<EmptyState message={nothingSkippedMessage(result)} />
 	{:else}
 		<ul class="rows card">
-			{#each result.skipped as row (row.row)}
+			<!-- Unkeyed: the server can report two skips under one row number. -->
+			{#each result.skipped as row}
 				<li>
-					<span class="row-no tabular">Row {row.row}</span>
+					<span class="row-no tabular">{rowLabel(row)}</span>
 					<span>
 						<span class="reason">{row.reason}</span>
 						<span class="muted raw">{JSON.stringify(row.raw)}</span>

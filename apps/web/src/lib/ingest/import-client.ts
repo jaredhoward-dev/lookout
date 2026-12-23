@@ -1,9 +1,10 @@
 import { supabaseAnonKey, supabaseUrl } from '#lib/config/env.ts';
+import { asIntOrNull, asString } from '#lib/core/json.ts';
 import { supabase } from '#lib/supabase/client.ts';
 
 /** A row the adapter deliberately did not import, and why. */
 export interface SkippedRow {
-	/** 1-based row number in the source file, excluding the header. */
+	/** 1-based row number in the source file, excluding the header. 0 is the whole file. */
 	row: number;
 	reason: string;
 	raw: Record<string, string>;
@@ -24,6 +25,61 @@ export interface ImportResult {
 export const IMPORT_SOURCES = ['robinhood-csv'] as const;
 export type ImportSource = (typeof IMPORT_SOURCES)[number];
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Reads the response field by field. A body that isn't the promised shape is an
+ * error, never a zero count or an empty skipped list: those would report rows as
+ * accounted for when nobody knows.
+ */
+function parseImportResult(body: unknown): ImportResult {
+	if (isRecord(body) && Array.isArray(body.skipped)) {
+		const ingestRunId = asString(body.ingestRunId);
+		const rowsSeen = asIntOrNull(body.rowsSeen);
+		const rowsImported = asIntOrNull(body.rowsImported);
+		const rowsDuplicate = asIntOrNull(body.rowsDuplicate);
+
+		if (ingestRunId && rowsSeen !== null && rowsImported !== null && rowsDuplicate !== null) {
+			return {
+				ingestRunId,
+				rowsSeen,
+				rowsImported,
+				rowsDuplicate,
+				skipped: body.skipped as SkippedRow[]
+			};
+		}
+	}
+
+	throw new Error("The server's reply could not be read, so the import may not have finished.");
+}
+
+/** The function says `error`; the gateway and edge runtime say `message` or `msg`. */
+function failureReason(body: unknown): string | null {
+	if (!isRecord(body)) return null;
+	return asString(body.error) || asString(body.message) || asString(body.msg) || null;
+}
+
+export function rowLabel(row: SkippedRow): string {
+	return row.row === 0 ? 'File' : `Row ${row.row}`;
+}
+
+/** What to say when `skipped` is empty: a file with no rows was not "understood". */
+export function nothingSkippedMessage(result: ImportResult): string {
+	return result.rowsSeen === 0
+		? 'No transaction rows found in this file.'
+		: 'Nothing skipped — every row in the file was understood.';
+}
+
+/** One sentence for the screen reader; the tiles carry the same numbers. */
+export function describeResult(result: ImportResult): string {
+	return (
+		`Import finished: ${result.rowsImported} imported, ` +
+		`${result.rowsDuplicate} duplicate, ${result.skipped.length} skipped.`
+	);
+}
+
 /**
  * POST the CSV text to the `import-transactions` edge function.
  *
@@ -38,7 +94,8 @@ export async function importTransactions(
 	source: ImportSource,
 	content: string
 ): Promise<ImportResult> {
-	const { data } = await supabase().auth.getSession();
+	const { data, error } = await supabase().auth.getSession();
+	if (error) throw error;
 	const accessToken = data.session?.access_token;
 	if (!accessToken) throw new Error('Importing requires a signed-in user.');
 
@@ -57,12 +114,8 @@ export async function importTransactions(
 	const body: unknown = await response.json().catch(() => null);
 
 	if (!response.ok) {
-		const message =
-			body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string'
-				? (body as { error: string }).error
-				: `import failed (HTTP ${response.status})`;
-		throw new Error(message);
+		throw new Error(failureReason(body) ?? `import failed (HTTP ${response.status})`);
 	}
 
-	return body as ImportResult;
+	return parseImportResult(body);
 }
