@@ -10,6 +10,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { SOURCES } from "./sources.mjs";
@@ -76,6 +77,7 @@ export async function collectSource(source, { out, limit = Infinity, fetchImpl =
           throw new Error(`refusing to fetch from ${target.host}`);
         }
         text = source.extract(await get(target.href, fetchImpl));
+        if (source.pauseMs) await sleep(source.pauseMs); // the site states a request limit
       }
       if (text.length < (source.minText ?? MIN_TEXT)) throw new Error("almost no text; layout may have changed");
       const date = source.dateFromText?.(text) ?? item.date;

@@ -61,6 +61,21 @@ page is read, one request per run. Opinions are PDFs whose addresses change when
 revised; the docket link is the lasting one. An opinion's summary is saved as first
 seen, and the list of a new term may be empty until its first opinion.
 
+Other governments, energy and conflict data. "Holds" is how far back the source's own
+list went on 2026-12-23, so a weekly run has room to spare; the Commission has the least, at 12 days:
+
+| Source | What it gives | Holds | Terms |
+| --- | --- | --- | --- |
+| [UK government](https://www.gov.uk/search/news-and-communications?organisations%5B%5D=foreign-commonwealth-development-office) (Foreign Office, Defence, No 10) | Speeches, UN statements and releases, full text from the public [Content API](https://content-api.publishing.service.gov.uk/) | 100 items, 23 days | Open Government Licence; at most 10 requests a second, so the collector pauses |
+| [European Commission press corner](https://ec.europa.eu/commission/presscorner/) | Decisions, statements and read-outs; a short summary and a link | 100 items, 12 days | [CC BY 4.0](https://commission.europa.eu/legal-notice_en) |
+| [Global Affairs Canada](https://www.canada.ca/en/global-affairs/news.html) | Foreign and trade policy; a one-line summary and a link | 50 items, 39 days | [Non-commercial reproduction only](https://www.canada.ca/en/transparency/terms.html) without written permission |
+| [International Energy Agency news](https://www.iea.org/news) | Energy supply, demand and security, full text. The public page, as there is no feed | 73 items, 6 months | [CC BY 4.0](https://www.iea.org/terms) |
+| [UCDP candidate events](https://ucdp.uu.se/downloads/) | Deaths in armed conflict by country and by the sides fighting, added up from the monthly file | Every month of the year so far, about a month behind | CC BY 4.0 |
+
+UCDP's counts are preliminary and are revised: about four in ten events in the November
+2026 file were still being checked. Each new version is saved beside the earlier one.
+The date on a file is the last day it covers, not the day it was released.
+
 The two sources of presidential actions overlap on purpose: the White House feed
 holds only its latest 30 items, and the Federal Register is the permanent record.
 
@@ -85,6 +100,23 @@ it as such in the brief.
 - GovInfo lower-court opinions: the feed for all courts is empty. The feeds for single
   courts (appeals, trade) give case names without the opinion or a summary.
 
+Checked for other governments, energy and conflict on 2026-12-23, and left out:
+
+- **US Energy Information Administration**: its site answers the collector with 403,
+  robots.txt included, and its API needs a key. Its data is free to reuse, so a key
+  is the way in.
+- **ReliefWeb**: robots.txt disallows the RSS feeds, and all of the API's address; the
+  API also refuses a request without an app name.
+- **UCDP's API** needs a token requested by email. The download page above does not.
+- **International Atomic Energy Agency**: the feed answers, but its terms page returned
+  402 (payment required) to an AI reader, so its terms could not be read.
+- **Council of the EU**: the feed answers, but robots.txt and the copyright page return
+  403, so permission could not be confirmed.
+- **European Central Bank**: titles only, a five-second crawl delay, and some speeches
+  are PDFs. Allowed, but not worth the extra code yet.
+- **US Department of Energy**: its general feed lists history pages from 2017.
+- **OPEC**: refuses the collector with 403.
+
 **Leads, not evidence:** Grokipedia is written by an AI, and a
 [study of its citations](https://arxiv.org/html/2511.09685v1) found a lower share of
 reliable sources than Wikipedia. Encyclopedias can point to a primary source; a brief
@@ -98,7 +130,9 @@ the site bars commercial use, so that needs settling first.
 
 **Built rather than adopted:** general feed readers (Miniflux, Huginn) are servers
 to run, and would still need code to fetch each document's full text. This is a
-small script with no dependencies. Revisit if the source list passes about 15.
+small script with no dependencies. Looked at again on 2026-12-23, at 16 sources:
+kept, because several of them are JSON APIs, web pages or a data file that a feed reader
+cannot read.
 
 BBC and Al Jazeera block Anthropic's crawlers in their robots.txt, so they are not
 collected.

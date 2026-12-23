@@ -235,3 +235,85 @@ test("a term with no opinions yet is fine, but a changed page is a failure", asy
   assert.match((await run("<p>Moved</p>")).failures[0], /layout changed/);
   assert.match((await run(opinions("<tr><td>3</td></tr>"))).failures[0], /layout changed/);
 });
+
+test("waits between documents where a site states a request limit", async () => {
+  const limited = {
+    id: "x", feed: "https://a.gov/f", pauseMs: 40, extract: (body) => body,
+    list: () => Array.from({ length: 5 }, (_, n) => ({ id: `d${n}`, title: "t", date: "2026-01-01", url: "u", textUrl: `https://a.gov/${n}` })),
+  };
+  const at = [];
+  const fetchImpl = async () => (at.push(performance.now()), { ok: true, status: 200, text: async () => LONG });
+  const result = await collectSource(limited, { out, fetchImpl });
+  assert.equal(result.saved.length, 5);
+  // The feed, four documents at once, then the fifth after a pause.
+  assert.ok(at[5] - at[1] >= 35, `fifth document came after ${at[5] - at[1]} ms`);
+});
+
+test("saves the full text of a UK government page from its content address", async () => {
+  const uk = source("uk-government");
+  const link = "/government/speeches/uk-statement-at-the-un";
+  const { fetchImpl } = web({
+    [uk.feed]: JSON.stringify({ results: [{ title: "UK statement", link, public_timestamp: "2026-12-23T17:47:45Z" }] }),
+    [`https://www.gov.uk/api/content${link}`]: JSON.stringify({ details: { body: `<div class="govspeak"><p>${LONG}</p></div>` } }),
+  });
+  const result = await collectSource(uk, { out, fetchImpl });
+  assert.deepEqual(result.failures, []);
+  const text = readFileSync(join(out, "uk-government/2026/2026-12-23-uk-statement-at-the-un.md"), "utf8");
+  assert.match(text, /^url: "https:\/\/www\.gov\.uk\/government\/speeches\/uk-statement-at-the-un"$/m);
+  assert.match(text, /announcing new measures/);
+});
+
+test("names a European Commission release by its reference number", () => {
+  const [item] = source("eu-commission").list(
+    "<item><title>Aid</title><link>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2920</link><description>Press release</description><pubDate>Wed, 23 Dec 2026 09:53:25 GMT</pubDate></item>",
+  );
+  assert.deepEqual([item.id, item.date, item.text], ["ip-26-2920", "2026-12-23", "Press release"]);
+});
+
+test("dates a Canadian release by the day it was published in Ottawa", () => {
+  const [item] = source("canada-global-affairs").list(
+    JSON.stringify({ feed: { entry: [{ link: "https://www.canada.ca/en/news/a-call.html", teaser: "A &amp; B spoke.", publishedDate: "2026-12-20T22:28:37-05:00", title: "A call" }] } }),
+  );
+  assert.deepEqual([item.id, item.date, item.text], ["a-call", "2026-12-20", "A & B spoke."]);
+});
+
+test("lists IEA news but not commentaries, and fails if either layout moves", () => {
+  const { list, extract } = source("iea-news");
+  const entry = (path) =>
+    `<article><a href="${path}"><h5 class="t"><span>Oil &amp; gas</span></h5><div class="m-news-detailed-listing__date f-ui-2">\n 18 December 2026\n</div></a></article>`;
+  const items = list(entry("/commentaries/view") + entry("/news/oil-and-gas"));
+  assert.deepEqual(items, [{
+    id: "oil-and-gas", title: "Oil & gas", date: "2026-12-18",
+    url: "https://www.iea.org/news/oil-and-gas", textUrl: "https://www.iea.org/news/oil-and-gas",
+  }]);
+  assert.throws(() => list(entry("/news/oil").replace("listing__date", "listing__day")), /layout changed/);
+  assert.equal(extract('<nav>Menu</nav><div class="o-page__content"><p>Supply</p></div><aside>Report</aside>'), "Supply");
+  assert.throws(() => extract("<p>Supply</p>"), /layout changed/);
+});
+
+const conflict = source("ucdp-conflict-deaths");
+const release = (period, version, dir = "candidateged") =>
+  `<p>${period} | Version ${version} (global) available as:</p> <div class="availableas"> <a href="https://ucdp.uu.se/downloads/${dir}/v${version}.csv" class="dl-btn">CSV</a></div>`;
+
+test("dates a conflict file by the last day it covers, for one month or several", () => {
+  const items = conflict.list(
+    release("February 2028", "28.0.2") + release("January-September 2026", "26.01.26.09") + release("June 2026", "1", "other"),
+  );
+  assert.deepEqual(items.map(({ id, date }) => [id, date]), [
+    ["candidate-events-28-0-2", "2028-02-29"],
+    ["candidate-events-26-01-26-09", "2026-09-30"],
+  ]);
+});
+
+test("adds up conflict deaths by country and by identified sides", () => {
+  const header = "code_status,country,dyad_name,source_headline,best,low,high\n";
+  const text = conflict.extract(
+    `${header}Clear,Sudan,A - B,"Clashes, again",5,4,9\nCheck dyad,Sudan,XXX650 - XXX650,x,2,2,2\nClear,Mali,C - D,x,30,10,40\n`,
+  );
+  assert.match(text, /2 of 3 events as clear/);
+  assert.match(text, /By country:\n- Mali: 30 deaths \(low 10, high 40\) in 1 events\n- Sudan: 7 deaths \(low 6, high 11\) in 2 events\n/);
+  assert.match(text, /- A - B: 5 deaths/);
+  assert.doesNotMatch(text, /XXX/);
+  assert.throws(() => conflict.extract(header.replace("best", "deaths") + "Clear,Mali,C - D,x,1,1,1\n"), /columns changed/);
+  assert.throws(() => conflict.extract(header), /no events/);
+});
