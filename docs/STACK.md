@@ -151,6 +151,9 @@ round a real holding to zero.
 A note or thesis save that fails always says so, and a save that finishes after the
 user has moved on must check the screen is still there before touching it.
 
+The thesis sheet reports a save through a callback, not its result: the write can
+land after the sheet was dismissed, and the position still has to refresh.
+
 ## Conventions and gotchas
 
 - **`pnpm dev:down` is pinned to this project's Supabase id.** This box runs more

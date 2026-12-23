@@ -107,14 +107,14 @@ class _PositionDetailScreenState extends State<PositionDetailScreen> {
   }
 
   Future<void> _editThesis(Thesis? current) async {
-    final saved = await showThesisEditor(
+    await showThesisEditor(
       context: context,
       repository: widget.repository,
       instrumentId: _instrumentId,
       symbol: widget.position.symbol,
+      onSaved: _reload,
       current: current,
     );
-    if (saved == true) _reload();
   }
 
   @override
