@@ -139,6 +139,9 @@ Debug builds pointed at a **loopback host** sign in as the seeded user
 automatically. The gate is on the host, not just `kDebugMode` — a debug build
 pointed at production must never send a hardcoded credential.
 
+The main Android manifest declares `INTERNET`. Flutter's template puts it only in
+the debug and profile manifests, so a release build without it cannot load anything.
+
 ## Conventions and gotchas
 
 - **`pnpm dev:down` is pinned to this project's Supabase id.** This box runs more
