@@ -36,6 +36,24 @@ each chasing their own gain, people hiding what they are doing, and people secre
 working together. Each needs more evidence than the one before. "We looked and found
 nothing" is reported as that, never as "there is nothing".
 
+## A stated goal is a claim
+
+"To save lives", "to keep you safe" and "to protect jobs" are what someone says a policy
+is for. Label the goal **Claimed** until the results support it. For each program, ask:
+
+1. **What was promised,** and was it measured by someone who is not paid by the program?
+2. **Where did the money go?** How much reached the people it was meant for, and how much
+   went to salaries, contractors and owners?
+3. **What happens when it fails?** A program that is about its goal changes or stops. One
+   that keeps its funding whatever the results needs another explanation.
+4. **Who would lose** if the problem were solved?
+
+The hidden motive has to pass the same test. Theft by one group shows what that group did,
+not why every similar program exists. A program can work even when the people running it
+want money, and can fail when they mean well, so judge results and motives separately.
+
+A policy that sounds backwards is a reason to check the results, not proof that it fails.
+
 ## Test the weakest link
 
 Write each agenda as a chain: this leads to that, which leads to the next thing. Label
