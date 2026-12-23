@@ -28,7 +28,6 @@ concurrency:
 
 permissions:
   contents: read
-  id-token: write # OIDC
 
 env:
   RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -70,9 +69,36 @@ jobs:
     timeout-minutes: 15
     environment: production
     steps:
+      # An unset variable is an empty string, not an error: without this the
+      # web build would ship with no Supabase URL or key, after the migrations
+      # had already run. Secrets are only tested for being set.
+      - name: Check the deploy configuration is complete
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+          FRONTEND_BUCKET: ${{ vars.FRONTEND_BUCKET }}
+          PUBLIC_SUPABASE_ANON_KEY: ${{ vars.PUBLIC_SUPABASE_ANON_KEY }}
+          PUBLIC_SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN != '' && 'set' || '' }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' && 'set' || '' }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD != '' && 'set' || '' }}
+        run: |
+          missing=0
+          for name in AWS_REGION CLOUDFRONT_DISTRIBUTION_ID FRONTEND_BUCKET \
+            PUBLIC_SUPABASE_ANON_KEY PUBLIC_SUPABASE_URL SUPABASE_PROJECT_REF \
+            AWS_DEPLOY_ROLE_ARN SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::$name is not set (infra/README.md, Wire CI)."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          # refs/tags/, so a branch named like the tag can't be deployed instead.
+          ref: refs/tags/${{ env.RELEASE_TAG }}
 
       # Installed from the release archive rather than a marketplace action:
       # every `uses:` in this estate must be pinned to a 40-char SHA, and adding
@@ -80,9 +106,12 @@ jobs:
       - name: Install the Supabase CLI
         env:
           SUPABASE_VERSION: '2.109.1'
+          # From the release's checksums.txt; change it with the version.
+          SUPABASE_SHA256: 36d87b7fe6b4bcfe89ac47a4354e526cff22480224de426d7b370f6934556976
         run: |
           curl -fsSL -o /tmp/supabase.tar.gz \
             "https://github.com/supabase/cli/releases/download/v${SUPABASE_VERSION}/supabase_linux_amd64.tar.gz"
+          echo "${SUPABASE_SHA256}  /tmp/supabase.tar.gz" | sha256sum --check --strict
           tar -xzf /tmp/supabase.tar.gz -C /tmp
           sudo install /tmp/supabase /usr/local/bin/supabase
           supabase --version
@@ -111,10 +140,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
+    permissions:
+      contents: read
+      id-token: write # OIDC; the only job that talks to AWS
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          # refs/tags/, so a branch named like the tag can't be deployed instead.
+          ref: refs/tags/${{ env.RELEASE_TAG }}
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -141,14 +174,23 @@ jobs:
           role-session-name: deploy-web-${{ env.RELEASE_TAG }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      # Hashed assets are immutable and safe to cache hard; the HTML entry point
-      # must not be, or a viewer keeps the old shell after an invalidation.
+      # Only _app/immutable/ is content-hashed and safe to cache hard. The rest
+      # keeps its name between builds: index.html, _app/version.json, and
+      # _app/env.js, which holds the Supabase URL and key. Cached hard, those
+      # would outlive an invalidation in every browser that had seen them.
+      #
+      # Order matters: new assets first, then the files that point at them, and
+      # old assets go last, so index.html never names a file that isn't there.
       - name: Sync to S3
+        env:
+          BUCKET: ${{ vars.FRONTEND_BUCKET }}
         run: |
-          aws s3 sync apps/web/build/ "s3://${{ vars.FRONTEND_BUCKET }}/" \
-            --delete --exclude '*.html' --cache-control 'public,max-age=31536000,immutable'
-          aws s3 sync apps/web/build/ "s3://${{ vars.FRONTEND_BUCKET }}/" \
-            --delete --exclude '*' --include '*.html' --cache-control 'no-cache'
+          aws s3 sync apps/web/build/_app/immutable/ "s3://${BUCKET}/_app/immutable/" \
+            --cache-control 'public,max-age=31536000,immutable'
+          aws s3 sync apps/web/build/ "s3://${BUCKET}/" \
+            --delete --exclude '_app/immutable/*' --cache-control 'no-cache'
+          aws s3 sync apps/web/build/_app/immutable/ "s3://${BUCKET}/_app/immutable/" \
+            --delete --size-only --cache-control 'public,max-age=31536000,immutable'
 
       - name: Invalidate CloudFront
         run: |
