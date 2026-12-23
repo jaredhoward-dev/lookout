@@ -6,6 +6,8 @@ briefs that are tied to decisions.
 ```bash
 pnpm signals:collect                                # every source
 pnpm signals:collect --source presidential-remarks  # one source
+pnpm signals:search tariffs canada                  # search everything saved
+pnpm signals:search --since 2026-10-01 hormuz       # newest first, from a date
 ```
 
 Files go to `<archive>/<source>/<year>/<date>-<id>.md`. The archive defaults to
@@ -13,6 +15,12 @@ Files go to `<archive>/<source>/<year>/<date>-<id>.md`. The archive defaults to
 saved file is never changed or deleted, because official pages do get edited and
 removed. The command exits 1 if a source or document failed, and an empty feed
 counts as a failure.
+
+## The database
+
+The saved text files are the database of record: readable, diffable and backed up by
+git. Search builds a SQLite full-text index from them in memory on each run, so there
+is nothing to migrate or keep in step. Revisit when a search takes over 5 seconds.
 
 ## Privacy
 
@@ -39,6 +47,16 @@ holds only its latest 30 items, and the Federal Register is the permanent record
 not collected. The White House remarks page linked to videos, not transcripts. For
 a speech from the last few weeks, use the official video or news coverage and label
 it as such in the brief.
+
+**Leads, not evidence:** Grokipedia is written by an AI, and a
+[study of its citations](https://arxiv.org/html/2511.09685v1) found a lower share of
+reliable sources than Wikipedia. Encyclopedias can point to a primary source; a brief
+cites the primary source itself.
+
+**Waiting:** SEC Form 4 (company insiders buying and selling) refuses automated
+readers that do not declare a contact. The Senate disclosure site refused an automated
+request. The House publishes a yearly index of its members' filings, but the trades
+themselves are in separate documents, and its terms need checking first.
 
 **Built rather than adopted:** general feed readers (Miniflux, Huginn) are servers
 to run, and would still need code to fetch each document's full text. This is a
