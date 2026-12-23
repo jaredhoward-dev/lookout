@@ -448,7 +448,12 @@ false*, and four things make that hold:
   cannot both fire one rule — the loser's row no longer matches.
 - **A partial index per pass, predicate identical to the pass's WHERE.**
   `alert_rules_armed_idx` is `where enabled and last_fired_at is null`;
-  `alert_rules_stamped_idx` is its complement.
+  `alert_rules_stamped_idx` is `where last_fired_at is not null`: disabled rules
+  are re-armed too, or one muted while stamped would miss its next occurrence.
+
+Editing what a fired rule watches (kind, instrument, threshold, `pct_move`'s
+window, or a review date) re-arms it, so a new condition that is already true
+fires at the next tick, as a new rule would. Editing the note or muting does not.
 
 Delivery is enqueued, never inline: an `AFTER INSERT` trigger on `alert_events`
 writes one `jobs` row per channel the recipient has actually enabled. A dead push
@@ -541,8 +546,9 @@ POST /functions/v1/deliver-alerts   → { claimed, delivered, alreadyDelivered, 
   failing would spend the retry budget against a missing credential and turn
   "Firebase is not set up yet" into "those alerts are gone".
 - **The stamp is written before the job is finished.** A crash in between leaves a
-  visible `running` job that a re-drain finishes without re-sending (it sees the
-  stamp); the other order would lose the delivery silently.
+  visible `running` job, which `claim_job()` hands out again once its lock is 15
+  minutes old and which then finishes without re-sending (it sees the stamp); the
+  other order would lose the delivery silently.
 - **`deliver-alerts` is deliberately not scheduled from pg_cron.** Calling an edge
   function from the database means keeping a service-role key inside the database
   for `pg_net` to present, and a standing credential in a table is a real secret
