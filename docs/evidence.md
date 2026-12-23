@@ -1,0 +1,52 @@
+# Evidence rules
+
+The goal is what is true, not what is official and not what is contrarian. These
+rules apply to every brief, prediction and journal entry.
+
+## Before believing a claim
+
+1. **Ask who is speaking and what they gain.** Governments, companies, campaigns,
+   activists and news outlets all have interests. Write the interest down.
+2. **Official means "this is what they said".** It proves the statement was made, not
+   that it is true. The same goes for the other government, and for critics.
+3. **Weigh actions above words.** Laws signed, money spent, ships moved, rates changed.
+   When words and actions disagree, say so and follow the actions.
+4. **Go to the original.** The document, the data, the full quote in context. Ten
+   articles repeating one source are one source.
+5. **Find the best case against it,** from people who actually hold that view, not a
+   weak version of it. For a conflict, that includes each side's own statements.
+6. **Two independent sources** before a disputed fact is called confirmed. Independent
+   means different evidence, and preferably different interests.
+
+## Two sides, not false balance
+
+There are often more than two sides, and they are not always equally right. Hear each
+one, then say where the evidence points and how strongly. If one side has the evidence,
+say so plainly. Do not split the difference to look fair.
+
+Doubting the official account is a reason to check it, not evidence that the opposite is
+true. A theory that explains away every fact against it cannot be tested, so it is not
+used for a decision.
+
+## Labels
+
+Every important claim carries one:
+
+| Label | Means |
+| --- | --- |
+| **Confirmed** | Primary evidence, or two independent sources, and no serious contrary evidence |
+| **Likely** | Most evidence points this way; a real gap remains |
+| **Disputed** | Credible sources disagree; both cases are given |
+| **Claimed** | One interested party says so and nothing else supports it yet |
+| **Unknown** | Not enough to say. A valid answer, and better than a guess |
+
+A decision needs **Confirmed** or **Likely**. A **Claimed** item never drives one.
+
+## Staying honest
+
+- Say what would change the conclusion, before looking for it.
+- Separate fact, inference and opinion in the wording.
+- Look hardest for problems in the conclusions the reader or writer already likes.
+- Correct mistakes openly: add a dated correction and leave the original visible.
+- Score old predictions before making new ones. The record decides who to trust,
+  including which officials, which outlets, and Lookout itself.

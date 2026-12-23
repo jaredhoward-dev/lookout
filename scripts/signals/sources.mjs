@@ -1,5 +1,6 @@
 /**
- * Official sources only. Each one publishes a feed meant for automated readers.
+ * What governments say and do, then the bodies that check them. Each one publishes
+ * a feed meant for automated readers.
  * See docs/signals.md for why each is here, and which were left out.
  *
  * `list` turns the feed body into items: { id, title, date, url, text?, textUrl? }.
@@ -14,6 +15,22 @@ const FEDERAL_REGISTER =
   ["title", "document_number", "publication_date", "html_url", "raw_text_url"]
     .map((name) => `&fields%5B%5D=${name}`)
     .join("");
+
+/** A feed whose own summary is what gets saved, with a link to the full document. */
+const summaries = (id, feed, options = {}) => ({
+  id,
+  feed,
+  minText: 1, // a one-line summary is normal here
+  ...options,
+  list: (body) =>
+    parseRss(body).map((item) => ({
+      id: slug(new URL(item.link).pathname.split("/").filter(Boolean).at(-1).replace(/\.doc\.htm$/, "")),
+      title: item.title,
+      date: isoDate(item.pubDate),
+      url: item.link,
+      text: htmlToText(item.description).replace(/\s*The post .* appeared first on .*$/s, ""),
+    })),
+});
 
 export const SOURCES = [
   {
@@ -99,4 +116,10 @@ export const SOURCES = [
       return [...fullest.values()];
     },
   },
+
+  // Checks on the official account.
+  summaries("gao-reports", "https://www.gao.gov/rss/reports.xml"),
+  summaries("cbo-publications", "https://www.cbo.gov/publications/all/rss.xml"),
+  summaries("fact-checks", "https://www.factcheck.org/feed/"),
+  summaries("un-press", "https://press.un.org/en/rss.xml"),
 ];

@@ -61,7 +61,7 @@ export function htmlToText(html) {
     from = markup.lastIndex;
     const name = match[2]?.toLowerCase();
     let close = null;
-    if (match[0] === "<!--") close = /-->/g;
+    if (match[0] === "<!--") close = /--!?>/g;
     else if (!match[1] && DROPPED.has(name)) close = new RegExp(`</${name}\\b[^>]*>`, "gi");
     else if (name === "br") out += "\n";
     else if (BLOCKS.has(name)) out += "\n\n";

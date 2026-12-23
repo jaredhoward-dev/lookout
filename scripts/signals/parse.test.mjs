@@ -29,6 +29,7 @@ test("removing markup never assembles new markup", () => {
   assert.equal(htmlToText("<p>a<scr<!-- x -->ipt>bad()</script>b</p>").includes("<script"), false);
   assert.equal(htmlToText("<!<!-- x -->-- y --><p>kept</p>").includes("<!--"), false);
   assert.equal(htmlToText("<p>kept</p><script>never closed <p>gone</p>"), "kept");
+  assert.equal(htmlToText("<p>a</p><!-- hidden --!><p>b</p>"), "a\n\nb");
   assert.equal(htmlToText("<header>Title</header><p>5 < 6</p>"), "Title\n\n5 < 6");
 });
 

@@ -130,3 +130,13 @@ test("reports a name collision instead of overwriting", async () => {
   assert.equal(result.saved.length, 1);
   assert.match(result.failures[0], /not overwriting/);
 });
+
+test("saves a checking source's summary without the feed's footer", async () => {
+  const checks = source("fact-checks");
+  const feed = `<item><title>Claim</title><link>https://www.factcheck.org/2026/12/a-claim/</link><pubDate>Fri, 18 Dec 2026 01:00:00 +0000</pubDate><description><![CDATA[<p>Not so.</p><p>The post <a href="x">Claim</a> appeared first on <a href="y">FactCheck.org</a>.</p>]]></description></item>`;
+  const result = await collectSource(checks, { out, fetchImpl: web({ [checks.feed]: feed }).fetchImpl });
+  assert.deepEqual(result.failures, []);
+  const text = readFileSync(join(out, "fact-checks/2026/2026-12-18-a-claim.md"), "utf8");
+  assert.match(text, /Not so\./);
+  assert.doesNotMatch(text, /appeared first/);
+});

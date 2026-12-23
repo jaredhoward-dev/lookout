@@ -75,7 +75,7 @@ export async function collectSource(source, { out, limit = Infinity, fetchImpl =
         }
         text = source.extract(await get(target.href, fetchImpl));
       }
-      if (text.length < MIN_TEXT) throw new Error("almost no text; layout may have changed");
+      if (text.length < (source.minText ?? MIN_TEXT)) throw new Error("almost no text; layout may have changed");
       const date = source.dateFromText?.(text) ?? item.date;
       const path = join(dir, date.slice(0, 4), `${date}-${item.id}.md`);
       if (existsSync(path)) throw new Error(`${path} already exists; not overwriting`);
