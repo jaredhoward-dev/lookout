@@ -396,7 +396,8 @@ pnpm dev:ai:pull      # ollama pull $AI_MODEL
 - **Grounding is fenced.** The payload goes as its own first user turn wrapped in
   `<CONTEXT>` / `</CONTEXT>`, which the system prompt names as a data boundary,
   and those markers are stripped from user text on the way in so a note cannot
-  close the block early.
+  close the block early. Near-misses a model would still read as the marker
+  (extra spacing, attributes, zero-width characters) are stripped too.
 - **A digest is stored only if the model finished it.** Each provider checks its
   stop reason and raises `IncompleteResponseError` otherwise, because a cut-off
   digest reads like a whole one. `DEFAULT_MAX_TOKENS` is a spend ceiling and has
