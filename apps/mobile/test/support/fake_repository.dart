@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:lookout/journal/models.dart';
 import 'package:lookout/portfolio/models.dart';
 import 'package:lookout/portfolio/portfolio_repository.dart';
@@ -11,6 +13,8 @@ class FakePortfolioRepository implements PortfolioRepository {
     this.thesesResult = const [],
     this.notesResult = const [],
     this.failsOnRead = false,
+    this.failsOnWrite = false,
+    this.writeGate,
   });
 
   List<Position> positionsResult;
@@ -18,6 +22,10 @@ class FakePortfolioRepository implements PortfolioRepository {
   List<Thesis> thesesResult;
   List<Note> notesResult;
   bool failsOnRead;
+  bool failsOnWrite;
+
+  /// Holds every write open until completed, to test what happens mid-save.
+  Completer<void>? writeGate;
 
   final List<String> addedNotes = [];
   final List<String> supersededRationales = [];
@@ -52,6 +60,8 @@ class FakePortfolioRepository implements PortfolioRepository {
 
   @override
   Future<void> addNote({String? instrumentId, required String body}) async {
+    await writeGate?.future;
+    if (failsOnWrite) throw Exception('offline');
     addedNotes.add(body);
     notesResult = [
       Note(
@@ -72,6 +82,8 @@ class FakePortfolioRepository implements PortfolioRepository {
     String? exitConditions,
     int? conviction,
   }) async {
+    await writeGate?.future;
+    if (failsOnWrite) throw Exception('offline');
     supersededRationales.add(rationale);
   }
 }

@@ -148,6 +148,9 @@ dates) keep their calendar day everywhere. Both go through `asDateOrNull`.
 Share counts show up to four decimals, or up to the ledger's eight when four would
 round a real holding to zero.
 
+A note or thesis save that fails always says so, and a save that finishes after the
+user has moved on must check the screen is still there before touching it.
+
 ## Conventions and gotchas
 
 - **`pnpm dev:down` is pinned to this project's Supabase id.** This box runs more

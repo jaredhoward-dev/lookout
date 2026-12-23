@@ -73,6 +73,8 @@ class _PositionDetailScreenState extends State<PositionDetailScreen> {
   }
 
   void _reload() {
+    // Writes finish after the user may have left the screen.
+    if (!mounted) return;
     // Block body on purpose: an arrow closure here returns the Future, and
     // setState asserts that its callback returns nothing.
     setState(() {
@@ -87,8 +89,18 @@ class _PositionDetailScreenState extends State<PositionDetailScreen> {
     setState(() => _savingNote = true);
     try {
       await widget.repository.addNote(instrumentId: _instrumentId, body: body);
+      if (!mounted) return;
       _noteController.clear();
       _reload();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Couldn't save your note. Check your connection and try again.",
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _savingNote = false);
     }
@@ -365,6 +377,9 @@ class _NoteComposer extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              // The field is cleared once the save lands, so anything typed in
+              // the meantime would be lost.
+              readOnly: saving,
               minLines: 1,
               maxLines: 4,
               textCapitalization: TextCapitalization.sentences,
@@ -378,6 +393,7 @@ class _NoteComposer extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           IconButton.filled(
+            tooltip: 'Add note',
             onPressed: saving ? null : onSubmit,
             icon: saving
                 ? const SizedBox(
