@@ -106,11 +106,13 @@ report, not a positions snapshot, and it only reaches back one year.
 
 Returns `{ ingestRunId, rowsSeen, rowsImported, rowsDuplicate, skipped[] }`. Every
 run is recorded in `ingest_runs` — including failed ones, with the error attached,
-which is how you find out an export changed shape.
+which is how you find out an export changed shape. A file refused whole (`row: 0`)
+is recorded as `failed` too, though the endpoint still returns 200 with the reason.
 
 Re-importing an overlapping export is a genuine no-op: rows are upserted on
-`(user_id, source, external_id)` with `resolution=ignore-duplicates`, and
-`recompute_positions()` only runs when something was actually written.
+`(user_id, source, external_id)` with `resolution=ignore-duplicates`.
+`recompute_positions()` still runs, so importing the same file again repairs
+positions left stale by an import that wrote its rows and then failed.
 
 Anything the Robinhood adapter cannot read with confidence lands in `skipped[]`
 with a reason, because a guess would corrupt cost basis silently: a buy or sell with

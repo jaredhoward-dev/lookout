@@ -63,6 +63,7 @@ class FakeStore implements LedgerStore {
 
   recompute(_userId: string): Promise<void> {
     this.calls.push("recompute");
+    if (this.failOn === "recompute") throw new Error("boom");
     return Promise.resolve();
   }
 }
@@ -86,7 +87,7 @@ Deno.test("reports adapter skips alongside the import counts", async () => {
   assertEquals(store.finished?.counts.rowsSkipped, 1);
 });
 
-Deno.test("a re-import of an overlapping export writes nothing and skips recompute", async () => {
+Deno.test("a re-import of an overlapping export writes nothing", async () => {
   const store = new FakeStore();
   store.insertReturns = 0; // every row already present
 
@@ -94,7 +95,6 @@ Deno.test("a re-import of an overlapping export writes nothing and skips recompu
 
   assertEquals(result.rowsImported, 0);
   assertEquals(result.rowsDuplicate, 2);
-  assertEquals(store.calls.includes("recompute"), false);
   assertEquals(store.finished?.status, "succeeded");
 });
 
@@ -140,4 +140,30 @@ Deno.test("an unknown source is rejected before any run is started", async () =>
   );
 
   assertEquals(store.calls.length, 0);
+});
+
+Deno.test("retrying after a failed recompute rebuilds the projection", async () => {
+  const store = new FakeStore();
+  store.failOn = "recompute";
+  await assertRejects(() => handleImport(USER, "robinhood-csv", CSV, store), Error, "boom");
+  // The ledger rows landed before the failure, and the run has to say so.
+  assertEquals(store.finished?.status, "failed");
+  assertEquals(store.finished?.counts.rowsImported, 2);
+
+  store.failOn = null;
+  store.insertReturns = 0; // the rows are already there
+  store.calls.length = 0;
+  await handleImport(USER, "robinhood-csv", CSV, store);
+  assertEquals(store.calls.includes("recompute"), true);
+});
+
+Deno.test("an unrecognised file is recorded as a failed run with the reason", async () => {
+  const store = new FakeStore();
+  const result = await handleImport(USER, "robinhood-csv", "foo,bar\n1,2\n", store);
+
+  assertEquals(result.rowsImported, 0);
+  assertEquals(result.skipped.length, 1);
+  assertEquals(store.finished?.status, "failed");
+  assertEquals(store.finished?.error, result.skipped[0].reason);
+  assertEquals(store.calls.includes("recompute"), false);
 });
