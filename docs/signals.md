@@ -53,7 +53,7 @@ Congress and the courts, the other two branches:
 
 | Source | What it gives | What a weekly run sees |
 | --- | --- | --- |
-| [GovInfo, public and private laws](https://www.govinfo.gov/rss/plaw.xml) | Every law enacted, full text, filed by the day it was enacted | The feed holds about 100 laws, six months; the busiest week had 20. The text follows enactment by weeks: a law of 10 November was posted 22 December |
+| [GovInfo, public and private laws](https://www.govinfo.gov/rss/plaw.xml) | Every law enacted, full text, filed by the day it was enacted | The feed holds about 100 laws, six months; the busiest day added 22. The text follows enactment by weeks: a law of 10 November was posted 22 December |
 | [Supreme Court opinions](https://www.supremecourt.gov/opinions/slipopinions.aspx) | The Court's own summary of each decision, with links to the docket and the opinion | The whole current term, 67 to 74 opinions a year |
 
 The Supreme Court has no usable feed (its `robots.txt` closes `/rss/`), so its opinions
