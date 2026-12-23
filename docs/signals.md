@@ -152,7 +152,8 @@ environment, never in a committed file:
 - **Not tested against the live site** (2026-12-23), because no contact is set. The reader
   follows the SEC's ownership XML specification 5.6.
 
-**House members' trades, waiting on a decision.** Checked 2026-12-23; not legal advice.
+**House members' trades, not collected** (decided 2026-12-23; not legal advice). The law on
+using the reports is unclear, and many are scans.
 
 - **The law:** [5 U.S.C. 13107(c)](https://uscode.house.gov/us/usc/t5/s13107/) makes it
   unlawful to obtain or use these reports for any unlawful purpose, for any commercial
@@ -178,10 +179,7 @@ environment, never in a committed file:
   using the reports for one's own investments counts, or whether a tool that is later sold
   would change the answer for data already collected.
 
-**Question for the owner:** will Lookout use House trade reports only for private,
-non-commercial reading, never in a paid product, client work, marketing or fundraising? And
-does your own investing count as non-commercial, or do you want a lawyer's answer first?
-Nothing is collected until this is answered.
+Before collecting them, settle whether the use is strictly non-commercial.
 
 The Senate disclosure site refused an automated request, so it is not collected.
 
