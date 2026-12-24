@@ -13,15 +13,23 @@
  *   * The stamp is written before the job is finished. A crash in between leaves
  *     a job stuck in `running` — visible, and re-runnable, because a re-drained
  *     job sees `alreadySent` and finishes without a second send. The other order
- *     would lose the delivery silently, which is the worse failure.
+ *     would lose the delivery silently, which is the worse failure. claim_job()
+ *     hands out a job left in `running` again once its lock is 15 minutes old.
+ *   * A stamp that fails after a successful send closes the job anyway, with the
+ *     error recorded: re-queuing it would send the same alert twice.
  */
 
 import { CHANNEL_JOB_KIND } from "./types.ts";
 import type { AlertChannel, AlertSender } from "./types.ts";
 import type { AlertJobStore, ClaimedJob } from "./store.ts";
 
-/** How long an unsendable-but-retryable job waits. Five minutes of backoff. */
+/**
+ * How long a retryable job waits after its first attempt. Each later wait is
+ * four times the one before, so the five attempts span about seven hours; a flat
+ * five minutes would lose every alert to a 20-minute provider outage.
+ */
 const DEFAULT_RETRY_SECONDS = 300;
+const RETRY_FACTOR = 4;
 
 /** Bound on one pass, so an edge-function invocation cannot run forever. */
 const DEFAULT_MAX_JOBS = 50;
@@ -85,6 +93,7 @@ async function deliverOne(
   retrySeconds: number,
   result: DeliveryPassResult,
 ): Promise<void> {
+  const retryIn = retrySeconds * RETRY_FACTOR ** Math.max(0, job.attempts - 1);
   const alertEventId = job.payload.alert_event_id;
   if (typeof alertEventId !== "string" || alertEventId === "") {
     // Nothing to send to. Retrying cannot fix a malformed payload.
@@ -93,7 +102,16 @@ async function deliverOne(
     return;
   }
 
-  const delivery = await store.loadDelivery(alertEventId, sender.channel);
+  let delivery;
+  try {
+    delivery = await store.loadDelivery(alertEventId, sender.channel);
+  } catch (error) {
+    // Nothing was sent, so put it back: an escape here would strand this job in
+    // `running` and end the pass for every job behind it.
+    await store.defer(job.id, retryIn, errorMessage(error));
+    result.deferred++;
+    return;
+  }
   if (delivery === null) {
     // The event was deleted (the rule went, and the cascade took it). The job is
     // moot rather than broken, but there is nothing left to deliver.
@@ -114,15 +132,20 @@ async function deliverOne(
   } catch (error) {
     // Not swallowed: the message lands on the job as last_error, the job goes
     // back on the queue, and the attempt counter bounds how long that repeats.
-    const message = error instanceof Error ? error.message : String(error);
-    await store.defer(job.id, retrySeconds, message);
+    await store.defer(job.id, retryIn, errorMessage(error));
     result.deferred++;
     return;
   }
 
   if (outcome.delivered) {
-    await store.stampDelivered(alertEventId, sender.channel);
-    await store.finish(job.id, "done");
+    let stampError: string | undefined;
+    try {
+      await store.stampDelivered(alertEventId, sender.channel);
+    } catch (error) {
+      stampError = `delivered, but not stamped: ${errorMessage(error)}`;
+      console.error(`alert event ${alertEventId} (${sender.channel}) ${stampError}`);
+    }
+    await store.finish(job.id, "done", stampError);
     result.delivered++;
     return;
   }
@@ -133,6 +156,10 @@ async function deliverOne(
     return;
   }
 
-  await store.defer(job.id, retrySeconds, outcome.reason);
+  await store.defer(job.id, retryIn, outcome.reason);
   result.deferred++;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

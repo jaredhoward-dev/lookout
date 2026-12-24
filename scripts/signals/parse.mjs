@@ -103,3 +103,15 @@ export function slug(value) {
   if (!out) throw new Error(`no usable name in ${JSON.stringify(value)}`);
   return out;
 }
+
+/** CSV with a header row to objects; quoted fields may hold commas, quotes and line breaks. */
+export function parseCsv(text) {
+  const rows = [[]];
+  for (const [, quoted, plain, end] of text.matchAll(/(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|$)/g)) {
+    rows.at(-1).push(quoted === undefined ? plain : quoted.replaceAll('""', '"'));
+    if (end !== ",") rows.push([]);
+  }
+  const [header, ...records] = rows.filter((row) => row.length > 1);
+  if (records.some((row) => row.length !== header.length)) throw new Error("CSV rows have uneven lengths");
+  return records.map((row) => Object.fromEntries(header.map((name, i) => [name, row[i]])));
+}

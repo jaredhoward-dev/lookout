@@ -13,6 +13,12 @@
 export const DIGEST_KINDS = ["weekly-review", "thesis-check", "note-patterns"] as const;
 export type DigestKind = (typeof DIGEST_KINDS)[number];
 
+/** The kind a request body asks for, or null. The body is any JSON, `null` included. */
+export function requestedKind(payload: unknown): DigestKind | null {
+  const kind = (payload as { kind?: unknown } | null)?.kind;
+  return DIGEST_KINDS.find((known) => known === kind) ?? null;
+}
+
 /** One row of the derived `positions` projection, as the model sees it. */
 export interface PositionRow {
   symbol: string;

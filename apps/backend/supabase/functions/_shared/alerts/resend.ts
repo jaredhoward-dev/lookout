@@ -53,6 +53,9 @@ export class ResendEmailSender implements AlertSender {
       headers: {
         Authorization: `Bearer ${this.#apiKey}`,
         "Content-Type": "application/json",
+        // Resend drops a repeat of a key it has sent in the last 24 hours, so a
+        // retry after a lost response or a crashed worker is not a second email.
+        "Idempotency-Key": `alert-email/${delivery.alertEventId}`,
       },
       body: JSON.stringify({
         from: this.#from,
@@ -66,10 +69,13 @@ export class ResendEmailSender implements AlertSender {
 
     const detail = (await response.text()).slice(0, 200);
 
-    // 4xx other than 429 is a request this send will never get right: a rejected
-    // address, an unverified sender, a revoked key. Retrying burns the attempt
-    // budget for nothing, so give up and leave the error on the job.
-    const retryable = response.status === 429 || response.status >= 500;
+    // Most 4xxs are a request this send will never get right, so give up and
+    // leave the error on the job. The exceptions are not about this alert: 401
+    // and 403 are a bad key or an unverified domain, which fails every queued
+    // alert until someone fixes the account, and a concurrent 409 is an earlier
+    // attempt still in progress.
+    const retryable = [401, 403, 429].includes(response.status) || response.status >= 500 ||
+      (response.status === 409 && detail.includes("concurrent_idempotent_requests"));
     return {
       delivered: false,
       reason: `Resend returned ${response.status}: ${detail}`,

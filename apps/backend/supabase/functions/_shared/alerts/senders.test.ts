@@ -134,6 +134,35 @@ Deno.test("a 4xx from Resend is permanent; a 429 or 5xx is retryable", async () 
   assertEquals(upstream.retryable, true);
 });
 
+Deno.test("a rejected key or sender is retryable: the account is wrong, not the alert", async () => {
+  for (const status of [401, 403]) {
+    const outcome = await resend(status).send(DELIVERY);
+    assertEquals(outcome.delivered, false);
+    assertEquals(outcome.retryable, true, `${status} should wait for the account to be fixed`);
+  }
+});
+
+Deno.test("every attempt at one event carries the same idempotency key", async () => {
+  const calls: RequestInit[] = [];
+  const sender = resend(202, "{}", calls);
+  await sender.send(DELIVERY);
+  await sender.send(DELIVERY);
+  await sender.send({ ...DELIVERY, alertEventId: "00000000-0000-0000-0000-0000000000e2" });
+
+  const keys = calls.map((call) => new Headers(call.headers).get("Idempotency-Key"));
+  assert(keys[0]?.includes(DELIVERY.alertEventId));
+  assertEquals(keys[1], keys[0]);
+  assert(keys[2] !== keys[0]);
+});
+
+Deno.test("a send still in progress under the same key is retried, a reused key is not", async () => {
+  const concurrent = await resend(409, '{"name":"concurrent_idempotent_requests"}').send(DELIVERY);
+  assertEquals(concurrent.retryable, true);
+
+  const reused = await resend(409, '{"name":"invalid_idempotent_request"}').send(DELIVERY);
+  assertEquals(reused.retryable, false);
+});
+
 Deno.test("a recipient with no address is not a permanent failure", async () => {
   const outcome = await resend(202).send({ ...DELIVERY, email: null });
 

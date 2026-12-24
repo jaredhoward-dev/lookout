@@ -30,6 +30,8 @@ export type TransactionType = (typeof TRANSACTION_TYPES)[number];
  * has to guess a convention.
  */
 export interface NormalizedTransaction {
+  /** 1-based row number in the source file, excluding the header; for reporting only. */
+  row: number;
   /** Uppercased ticker. Resolved to an instrument row server-side. */
   symbol: string;
   type: TransactionType;
@@ -53,7 +55,10 @@ export interface NormalizedTransaction {
 
 /** A row the adapter deliberately did not import, and why. */
 export interface SkippedRow {
-  /** 1-based row number in the source file, excluding the header. */
+  /**
+   * 1-based row number in the source file, excluding the header. 0 means the
+   * whole file was refused, which records the ingest run as failed.
+   */
   row: number;
   reason: string;
   raw: Record<string, string>;

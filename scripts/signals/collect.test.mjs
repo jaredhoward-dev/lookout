@@ -140,3 +140,180 @@ test("saves a checking source's summary without the feed's footer", async () => 
   assert.match(text, /Not so\./);
   assert.doesNotMatch(text, /appeared first/);
 });
+
+const laws = source("public-laws");
+const lawFeed = (posted) =>
+  `<item><guid isPermaLink="false">PLAW-119publ140</guid><title>Public Law 119 - 140 - Choices for Increased Mobility Act of 2026</title><pubDate>${posted}</pubDate></item>`;
+const lawPage = "https://www.govinfo.gov/content/pkg/PLAW-119publ140/html/PLAW-119publ140.htm";
+const lawText = (note) => `<html><body><pre>
+[119th Congress Public Law 140]
+
+To amend title XVIII of the Social Security Act to clarify payment rules
+            program. ${note}
+
+    Be it enacted by the Senate and House of Representatives of the
+United States of America in Congress assembled,
+</pre></body></html>`;
+const NOTE = "&lt;&lt;NOTE: Nov. 10, \n                     2026 -  [H.R. 1703]&gt;&gt;";
+
+test("files a law under the day it was enacted, once, even when it is posted again", async () => {
+  const first = web({ [laws.feed]: lawFeed("Tue, 22 Dec 2026 16:12:04 +0000"), [lawPage]: lawText(NOTE) });
+  // Some older laws print the note without its brackets.
+  assert.equal(laws.dateFromText("Office Building''. NOTE: Jan. 4, 2011 - [H.R. 5877] Be it"), "2011-01-04");
+  const result = await collectSource(laws, { out, fetchImpl: first.fetchImpl });
+  assert.deepEqual(result.failures, []);
+  const text = readFileSync(join(out, "public-laws/2026/2026-11-10-plaw-119publ140.md"), "utf8");
+  assert.match(text, /^released: "2026-12-22"$/m);
+  assert.match(text, /\n\nBe it enacted by the Senate and House of Representatives of the United States of America/);
+
+  const again = web({ [laws.feed]: lawFeed("Wed, 20 Jan 2027 10:00:00 +0000") });
+  const second = await collectSource(laws, { out, fetchImpl: again.fetchImpl });
+  assert.deepEqual([second.saved, second.failures], [[], []]);
+  assert.deepEqual(again.asked, [laws.feed]);
+});
+
+test("does not guess when a law has no enactment date or an unknown id", async () => {
+  const posted = lawFeed("Tue, 22 Dec 2026 16:12:04 +0000");
+  const { fetchImpl } = web({ [laws.feed]: posted, [lawPage]: lawText("") });
+  const result = await collectSource(laws, { out, fetchImpl });
+  assert.deepEqual(result.saved, []);
+  assert.match(result.failures[0], /no enactment date/);
+  assert.throws(() => laws.list(posted.replace("PLAW-119publ140", "OTHER-1")), /unexpected document id/);
+});
+
+test("an error page served in place of a document is not saved", async () => {
+  const { fetchImpl } = web({
+    [remarks.feed]: remarksFeed("202600664"),
+    [remarksPage("202600664")]: `<h1>Error</h1><p>${LONG}</p>`,
+  });
+  const redirected = async (url) => ({
+    ...(await fetchImpl(url)),
+    url: url === remarks.feed ? url : "https://www.govinfo.gov/error",
+  });
+  const result = await collectSource(remarks, { out, fetchImpl: redirected });
+  assert.deepEqual(result.saved, []);
+  assert.match(result.failures[0], /error page from .*DCPD-202600664/);
+});
+
+const court = source("supreme-court-opinions");
+const termTable = (...rows) =>
+  `<table><tr><th scope="col">R-</th><th scope="col">Date</th></tr>${rows.join("")}</table>`;
+const opinions = (...rows) => `<table><tr><td>Search</td></tr></table>${termTable(...rows)}`;
+const opinion = (date, docket, holding, name) =>
+  `<tr>
+     <td style="text-align: center;">3</td><td style="text-align: center;">${date}</td><td>${docket}</td>
+     <td><a href='/opinions/26pdf/a_1.pdf' target='_blank' title="${holding}">${name}</a><br /><br />
+<b>Revisions</b>: <a href='/opinions/26pdf/a_diff.pdf' target='_blank'>12/10/26</a><br />
+</td><td>NG</td><td><span>610/1</span></td>
+   </tr>`;
+
+test("reads every table in the Supreme Court's list of opinions", () => {
+  const items = court.list(
+    opinions(
+      opinion("12/09/26", "25-459", "An individual qualifies as a “consumer” if he rents any good.", "Salazar v. Paramount Global"),
+      opinion("5/26/26", "141, Orig.", "", "Texas v. New Mexico"),
+    ) + termTable(
+      opinion("11/09/26", "26A560", "The stay is granted.", "Smith &amp; Co. v. Doe"),
+    ),
+  );
+  assert.deepEqual(items[0], {
+    id: "25-459",
+    title: "Salazar v. Paramount Global",
+    date: "2026-12-09",
+    url: "https://www.supremecourt.gov/docket/docketfiles/html/public/25-459.html",
+    text: "An individual qualifies as a “consumer” if he rents any good.\n\nDocket 25-459. Opinion when saved: https://www.supremecourt.gov/opinions/26pdf/a_1.pdf",
+  });
+  assert.equal(items[1].url, "https://www.supremecourt.gov/docket/docketfiles/html/public/22o141.html");
+  assert.equal(items[1].date, "2026-05-26");
+  assert.match(items[1].text, /gives no summary/);
+  assert.deepEqual([items[2].id, items[2].title], ["26a560", "Smith & Co. v. Doe"]);
+});
+
+test("a term with no opinions yet is fine, but a changed page is a failure", async () => {
+  const run = (body) => collectSource(court, { out, fetchImpl: web({ [court.feed]: body }).fetchImpl });
+  assert.deepEqual((await run(opinions())).failures, []);
+  assert.match((await run("<p>Moved</p>")).failures[0], /layout changed/);
+  assert.match((await run(opinions("<tr><td>3</td></tr>"))).failures[0], /layout changed/);
+});
+
+test("waits between documents where a site states a request limit", async () => {
+  const limited = {
+    id: "x", feed: "https://a.gov/f", pauseMs: 40, extract: (body) => body,
+    list: () => Array.from({ length: 5 }, (_, n) => ({ id: `d${n}`, title: "t", date: "2026-01-01", url: "u", textUrl: `https://a.gov/${n}` })),
+  };
+  const at = [];
+  const fetchImpl = async () => (at.push(performance.now()), { ok: true, status: 200, text: async () => LONG });
+  const result = await collectSource(limited, { out, fetchImpl });
+  assert.equal(result.saved.length, 5);
+  // The feed, four documents at once, then the fifth after a pause.
+  assert.ok(at[5] - at[1] >= 35, `fifth document came after ${at[5] - at[1]} ms`);
+});
+
+test("saves the full text of a UK government page from its content address", async () => {
+  const uk = source("uk-government");
+  const link = "/government/speeches/uk-statement-at-the-un";
+  const { fetchImpl } = web({
+    [uk.feed]: JSON.stringify({ results: [{ title: "UK statement", link, public_timestamp: "2026-12-23T17:47:45Z" }] }),
+    [`https://www.gov.uk/api/content${link}`]: JSON.stringify({ details: { body: `<div class="govspeak"><p>${LONG}</p></div>` } }),
+  });
+  const result = await collectSource(uk, { out, fetchImpl });
+  assert.deepEqual(result.failures, []);
+  const text = readFileSync(join(out, "uk-government/2026/2026-12-23-uk-statement-at-the-un.md"), "utf8");
+  assert.match(text, /^url: "https:\/\/www\.gov\.uk\/government\/speeches\/uk-statement-at-the-un"$/m);
+  assert.match(text, /announcing new measures/);
+});
+
+test("names a European Commission release by its reference number", () => {
+  const [item] = source("eu-commission").list(
+    "<item><title>Aid</title><link>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2920</link><description>Press release</description><pubDate>Wed, 23 Dec 2026 09:53:25 GMT</pubDate></item>",
+  );
+  assert.deepEqual([item.id, item.date, item.text], ["ip-26-2920", "2026-12-23", "Press release"]);
+});
+
+test("dates a Canadian release by the day it was published in Ottawa", () => {
+  const [item] = source("canada-global-affairs").list(
+    JSON.stringify({ feed: { entry: [{ link: "https://www.canada.ca/en/news/a-call.html", teaser: "A &amp; B spoke.", publishedDate: "2026-12-20T22:28:37-05:00", title: "A call" }] } }),
+  );
+  assert.deepEqual([item.id, item.date, item.text], ["a-call", "2026-12-20", "A & B spoke."]);
+});
+
+test("lists IEA news but not commentaries, and fails if either layout moves", () => {
+  const { list, extract } = source("iea-news");
+  const entry = (path) =>
+    `<article><a href="${path}"><h5 class="t"><span>Oil &amp; gas</span></h5><div class="m-news-detailed-listing__date f-ui-2">\n 18 December 2026\n</div></a></article>`;
+  const items = list(entry("/commentaries/view") + entry("/news/oil-and-gas"));
+  assert.deepEqual(items, [{
+    id: "oil-and-gas", title: "Oil & gas", date: "2026-12-18",
+    url: "https://www.iea.org/news/oil-and-gas", textUrl: "https://www.iea.org/news/oil-and-gas",
+  }]);
+  assert.throws(() => list(entry("/news/oil").replace("listing__date", "listing__day")), /layout changed/);
+  assert.equal(extract('<nav>Menu</nav><div class="o-page__content"><p>Supply</p></div><aside>Report</aside>'), "Supply");
+  assert.throws(() => extract("<p>Supply</p>"), /layout changed/);
+});
+
+const conflict = source("ucdp-conflict-deaths");
+const release = (period, version, dir = "candidateged") =>
+  `<p>${period} | Version ${version} (global) available as:</p> <div class="availableas"> <a href="https://ucdp.uu.se/downloads/${dir}/v${version}.csv" class="dl-btn">CSV</a></div>`;
+
+test("dates a conflict file by the last day it covers, for one month or several", () => {
+  const items = conflict.list(
+    release("February 2028", "28.0.2") + release("January-September 2026", "26.01.26.09") + release("June 2026", "1", "other"),
+  );
+  assert.deepEqual(items.map(({ id, date }) => [id, date]), [
+    ["candidate-events-28-0-2", "2028-02-29"],
+    ["candidate-events-26-01-26-09", "2026-09-30"],
+  ]);
+});
+
+test("adds up conflict deaths by country and by identified sides", () => {
+  const header = "code_status,country,dyad_name,source_headline,best,low,high\n";
+  const text = conflict.extract(
+    `${header}Clear,Sudan,A - B,"Clashes, again",5,4,9\nCheck dyad,Sudan,XXX650 - XXX650,x,2,2,2\nClear,Mali,C - D,x,30,10,40\n`,
+  );
+  assert.match(text, /2 of 3 events as clear/);
+  assert.match(text, /By country:\n- Mali: 30 deaths \(low 10, high 40\) in 1 events\n- Sudan: 7 deaths \(low 6, high 11\) in 2 events\n/);
+  assert.match(text, /- A - B: 5 deaths/);
+  assert.doesNotMatch(text, /XXX/);
+  assert.throws(() => conflict.extract(header.replace("best", "deaths") + "Clear,Mali,C - D,x,1,1,1\n"), /columns changed/);
+  assert.throws(() => conflict.extract(header), /no events/);
+});

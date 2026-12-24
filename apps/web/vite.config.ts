@@ -32,6 +32,8 @@ export default defineConfig({
 	test: {
 		// Tests live beside the module they cover, so the glob has to recurse.
 		include: ['src/**/*.{test,spec}.{js,ts}'],
-		environment: 'node'
+		environment: 'node',
+		// Vitest empties stylesheets by default; contrast.test.ts reads app.css.
+		css: true
 	}
 });

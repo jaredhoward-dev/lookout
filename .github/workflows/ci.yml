@@ -64,7 +64,7 @@ jobs:
         run: node scripts/check_constraint_unions.mjs
       # Offline: every page the collector reads is faked in the tests.
       - name: Signal collector tests
-        run: node --test scripts/signals/collect.test.mjs scripts/signals/parse.test.mjs scripts/signals/search.test.mjs
+        run: node --test scripts/signals/*.test.mjs
 
   # ---------------------------------------------------------------------
   # Edge functions: typecheck + Deno unit tests. No database — these are

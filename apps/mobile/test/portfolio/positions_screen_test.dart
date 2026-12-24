@@ -97,4 +97,39 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
     expect(find.textContaining('Exception'), findsNothing);
   });
+
+  // Imports happen on the web app, so the empty screen must be able to notice.
+  testWidgets('pulling down on the empty state looks again', (tester) async {
+    final repo = FakePortfolioRepository();
+    await pumpPositions(tester, repo);
+
+    repo.positionsResult = [buildPosition()];
+    await tester.fling(
+      find.textContaining('Import a broker CSV'),
+      const Offset(0, 400),
+      1000,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('AAPL'), findsOneWidget);
+  });
+
+  // 0.1 + 0.2 - 0.3 leaves 5.5e-17, which is not a gain.
+  testWidgets('a realized total that rounds to zero is not coloured', (
+    tester,
+  ) async {
+    final repo = FakePortfolioRepository(
+      positionsResult: [
+        for (final realized in [0.1, 0.2, -0.3])
+          buildPosition(instrumentId: '$realized', realizedPl: realized),
+      ],
+    );
+    await pumpPositions(tester, repo);
+
+    final tile = tester.widget<StatTile>(
+      find.widgetWithText(StatTile, 'REALIZED'),
+    );
+    expect(tile.value, r'$0.00');
+    expect(tile.tone, isNull);
+  });
 }

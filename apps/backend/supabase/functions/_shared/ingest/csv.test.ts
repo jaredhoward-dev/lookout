@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
 import { dropBlankRows, parseCsv } from "./csv.ts";
 
 Deno.test("parseCsv reads a simple table", () => {
@@ -40,4 +40,21 @@ Deno.test("parseCsv keeps empty fields", () => {
 Deno.test("dropBlankRows removes whitespace-only rows", () => {
   const rows = [["a", "b"], ["", ""], ["1", "2"], ["  ", ""]];
   assertEquals(dropBlankRows(rows), [["a", "b"], ["1", "2"]]);
+});
+
+Deno.test("parseCsv treats a quote inside an unquoted field as a literal", () => {
+  // Opening a quoted field here would swallow every following row.
+  assertEquals(parseCsv('a,b\n3" pipe,1\nnext,2\n'), [
+    ["a", "b"],
+    ['3" pipe', "1"],
+    ["next", "2"],
+  ]);
+});
+
+Deno.test("parseCsv still accepts a space before an opening quote", () => {
+  assertEquals(parseCsv('a, "b,c"\n'), [["a", " b,c"]]);
+});
+
+Deno.test("parseCsv refuses a file whose last quoted field never closes", () => {
+  assertThrows(() => parseCsv('a,b\n"1,2\n3,4\n'), Error, "never closed");
 });

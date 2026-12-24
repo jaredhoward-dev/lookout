@@ -106,11 +106,20 @@ report, not a positions snapshot, and it only reaches back one year.
 
 Returns `{ ingestRunId, rowsSeen, rowsImported, rowsDuplicate, skipped[] }`. Every
 run is recorded in `ingest_runs` — including failed ones, with the error attached,
-which is how you find out an export changed shape.
+which is how you find out an export changed shape. A file refused whole (`row: 0`)
+is recorded as `failed` too, though the endpoint still returns 200 with the reason.
 
 Re-importing an overlapping export is a genuine no-op: rows are upserted on
-`(user_id, source, external_id)` with `resolution=ignore-duplicates`, and
-`recompute_positions()` only runs when something was actually written.
+`(user_id, source, external_id)` with `resolution=ignore-duplicates`.
+`recompute_positions()` still runs, so importing the same file again repairs
+positions left stale by an import that wrote its rows and then failed.
+
+Anything the Robinhood adapter cannot read with confidence lands in `skipped[]`
+with a reason, because a guess would corrupt cost basis silently: a buy or sell with
+no readable price or amount, a split whose prose holds no clear ratio (or two
+different ones, or "8:1 reverse"), and the second row when one split is reported as
+a pair. A file with no recognisable columns, or cut off inside a quoted field, is
+refused whole with one `skipped` entry at `row: 0`.
 
 Adding an adapter means implementing `IngestAdapter`, registering it in
 `_shared/ingest/handler.ts`, and adding its id to **both** `INGEST_SOURCES` and the
@@ -130,6 +139,26 @@ Debug builds pointed at a **loopback host** sign in as the seeded user
 automatically. The gate is on the host, not just `kDebugMode` — a debug build
 pointed at production must never send a hardcoded credential.
 
+The main Android manifest declares `INTERNET`. Flutter's template puts it only in
+the debug and profile manifests, so a release build without it cannot load anything.
+
+Timestamps are shown in the device's time zone; bare dates (trade and acquisition
+dates) keep their calendar day everywhere. Both go through `asDateOrNull`.
+
+`core/formatting.dart` matches the web app's `core/formatting.ts`; change them
+together. An amount that rounds to zero shows no sign or colour, and a holding too
+small for four decimals shows as `<0.0001`, never `0`.
+
+A note or thesis save that fails always says so, and a save that finishes after the
+user has moved on must check the screen is still there before touching it.
+
+The thesis sheet reports a save through a callback, not its result: the write can
+land after the sheet was dismissed, and the position still has to refresh.
+
+Figures wrap instead of overflowing: every screen has to fit 320 px at twice the
+default text size (`test/portfolio/small_screen_test.dart`). An empty portfolio can
+be pulled to refresh, since imports happen on the web app.
+
 ## Conventions and gotchas
 
 - **`pnpm dev:down` is pinned to this project's Supabase id.** This box runs more
@@ -141,7 +170,11 @@ pointed at production must never send a hardcoded credential.
 - **`amount` is always a positive magnitude.** Direction lives in `type`, never in
   the sign. Adapters normalise on the way in so the FIFO replay never guesses.
 - **A `split` row carries its ratio in `quantity`** (4 = 4-for-1) and rescales open
-  lots in place, leaving total cost basis unchanged.
+  lots in place, leaving total cost basis unchanged. A reverse split is stored to 8
+  decimals (1-for-6 = 0.16666667) and replayed as exactly 1/N.
+- **Within one day the replay order is split, then shares in, then shares out.** An
+  import's rows share one `created_at`, so it cannot order them. A split takes effect
+  before the open, so a buy or `opening_balance` dated that day is already post-split.
 - **Holdings older than the export window need an `opening_balance` row.** Selling
   more than the ledger knows about is expected, not a bug — `recompute_positions()`
   floors the position at zero and treats the shortfall as zero-cost. The fix is a
@@ -230,6 +263,13 @@ the web's `kDebugMode`. Both conditions are required, so a dev build accidentall
 pointed at production can never send the seeded credential to it. Keep the two
 implementations in step; they exist to agree.
 
+**The layout follows auth events, not just the first read.** `watchSession` returns
+to the sign-in form when a session expires or is signed out in another tab.
+Sign-out falls back to `scope: 'local'` when the server can't be reached, because
+supabase-js otherwise leaves the session in browser storage. Pages are keyed on
+user id and path, so no page component outlives its user or its holding. A new
+route needs a title in `src/lib/ui/page-title.ts`; a test fails without one.
+
 Two things JavaScript makes sharper than Dart did:
 
 - **`URL().hostname` brackets an IPv6 host** (`[::1]`), where Dart's `Uri.host`
@@ -244,6 +284,22 @@ Two things JavaScript makes sharper than Dart did:
   12th trade as the 11th. `asDateOrNull` builds date-only values from local
   components, matching `DateTime.parse`, and refuses anything not ISO-shaped.
 
+**Design tokens are held to WCAG AA by a test.** `src/lib/ui/contrast.test.ts`
+computes contrast from `app.css` in both colour schemes. Text fields use
+`--control-border` (3:1); `--border` is decorative and too faint for a control.
+
+**An amount that displays as zero has no sign and no colour.** Summed P/L carries
+floating-point residue, so use `formatSignedMoney` and `moneyTone` together rather
+than comparing a total with `0`.
+
+**An import reply is checked, not cast.** A 200 that isn't an `ImportResult` is an
+error on the import screen, never zero counts or an empty skipped list.
+
+**A screen with a form on it loads through `src/lib/core/loader.ts`, not
+`{#await}`.** `{#await}` unmounts its content on every refresh, which used to
+throw away a thesis draft when a note was saved. The loader keeps the last value,
+flags a failed refresh, and ignores responses a newer request has overtaken.
+
 **Revising a thesis calls the `supersede_thesis` RPC** — never an update on the
 row. The form starts with a blank rationale and carries the entry/exit conditions
 over, same as the mobile editor and for the same reason (see "theses are
@@ -251,8 +307,8 @@ append-only" above).
 
 **Tests are vitest, co-located** beside the module they cover
 (`json.test.ts` next to `json.ts`), so the glob in `vite.config.ts` recurses.
-They cover the numeric parsing, the loopback auth gate, the row parsers and the
-portfolio summary maths — the logic that is wrong silently. The Svelte components
+They cover the parsing, formatting, session, import and loading logic, the
+portfolio summary maths and the colour contrast — what is wrong silently. The Svelte components
 are not unit-tested; they are thin renderers over those modules.
 
 ### Gotcha: the local edge runtime serves no functions
@@ -303,7 +359,12 @@ client already has that).
 Notable statuses: `403 disclosure_required` (see below), `422 empty_journal`
 (nothing to summarise — refused rather than handed to a model to invent),
 `503 model_not_installed` (the local model needs pulling; the body names the
-exact `ollama pull` command).
+exact `ollama pull` command), `503 ai_unavailable` (the provider is not
+configured, for example Anthropic with no key; refused before any request goes
+out), `502 incomplete_response` (the model was cut off, refused, or the
+connection dropped, given in `reason`; nothing is saved), and
+`502 provider_failed` (any other provider error, an unreachable one included).
+The mapping is `_shared/ai/failures.ts`.
 
 ### Consent is checked on the server
 
@@ -355,7 +416,12 @@ pnpm dev:ai:pull      # ollama pull $AI_MODEL
 - **Grounding is fenced.** The payload goes as its own first user turn wrapped in
   `<CONTEXT>` / `</CONTEXT>`, which the system prompt names as a data boundary,
   and those markers are stripped from user text on the way in so a note cannot
-  close the block early.
+  close the block early. Near-misses a model would still read as the marker
+  (extra spacing, attributes, zero-width characters) are stripped too.
+- **A digest is stored only if the model finished it.** Each provider checks its
+  stop reason and raises `IncompleteResponseError` otherwise, because a cut-off
+  digest reads like a whole one. `DEFAULT_MAX_TOKENS` is a spend ceiling and has
+  to leave room for thinking, which counts against it on current Claude models.
 - **Every context lane scopes `user_id` explicitly.** The store runs with the
   service role, which bypasses RLS — there is no policy underneath to catch a
   query that forgot the filter.
@@ -402,7 +468,12 @@ false*, and four things make that hold:
   cannot both fire one rule — the loser's row no longer matches.
 - **A partial index per pass, predicate identical to the pass's WHERE.**
   `alert_rules_armed_idx` is `where enabled and last_fired_at is null`;
-  `alert_rules_stamped_idx` is its complement.
+  `alert_rules_stamped_idx` is `where last_fired_at is not null`: disabled rules
+  are re-armed too, or one muted while stamped would miss its next occurrence.
+
+Editing what a fired rule watches (kind, instrument, threshold, `pct_move`'s
+window, or a review date) re-arms it, so a new condition that is already true
+fires at the next tick, as a new rule would. Editing the note or muting does not.
 
 Delivery is enqueued, never inline: an `AFTER INSERT` trigger on `alert_events`
 writes one `jobs` row per channel the recipient has actually enabled. A dead push
@@ -495,8 +566,9 @@ POST /functions/v1/deliver-alerts   → { claimed, delivered, alreadyDelivered, 
   failing would spend the retry budget against a missing credential and turn
   "Firebase is not set up yet" into "those alerts are gone".
 - **The stamp is written before the job is finished.** A crash in between leaves a
-  visible `running` job that a re-drain finishes without re-sending (it sees the
-  stamp); the other order would lose the delivery silently.
+  visible `running` job, which `claim_job()` hands out again once its lock is 15
+  minutes old and which then finishes without re-sending (it sees the stamp); the
+  other order would lose the delivery silently.
 - **`deliver-alerts` is deliberately not scheduled from pg_cron.** Calling an edge
   function from the database means keeping a service-role key inside the database
   for `pg_net` to present, and a standing credential in a table is a real secret
@@ -506,10 +578,24 @@ POST /functions/v1/deliver-alerts   → { claimed, delivered, alreadyDelivered, 
 - **Finnhub's free tier is 60 calls a minute, which only holds if you space
   them.** The provider walks symbols serially with a minimum interval rather than
   firing them in parallel, and the key travels in an `X-Finnhub-Token` header so
-  it never lands in a URL that some log keeps.
+  it never lands in a URL that some log keeps. Each call times out after ten
+  seconds and is reported as that symbol's failure: nothing is written until the
+  walk ends, so one hung request would otherwise cost every symbol its refresh.
 - **A named provider with a missing key is an error, not a fallback.** Quietly
   serving stub prices to a live portfolio — and firing real alerts off them — is
   worse than a refresh that refuses to run.
+- **One device's failure never escapes the push send.** A dropped connection
+  counts against that device only; throwing would defer the job and notify the
+  devices already reached a second time. The body is shortened to 1,000 characters
+  because FCM refuses a message over 4096 bytes and a thesis note has no limit.
+- **An email retry reuses its idempotency key.** The key is the event id, and
+  Resend drops a repeat for 24 hours, so a lost response is not a second email. A
+  401 or 403 is retried, not given up on: a bad key or unverified domain is the
+  account's fault and would otherwise fail every queued alert in one pass.
+- **Retries wait 5 min, 20 min, 80 min, then about 5 hours.** Five attempts over
+  about seven hours, so a short provider outage does not use them all up. A failed
+  event read is retried the same way. A stamp that fails *after* a send closes the
+  job with the error in `last_error`: re-queuing it would alert twice.
 - **Push tokens live on `alert_preferences.push_tokens`,** not in a device
   registry table: a token is a per-user preference with no lifecycle of its own,
   and the set is single digits.

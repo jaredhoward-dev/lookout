@@ -50,9 +50,19 @@ class _PositionsScreenState extends State<PositionsScreen> {
           final closed = all.where((p) => !p.isOpen).toList();
 
           if (all.isEmpty) {
-            return const EmptyState(
-              icon: Icons.inbox_outlined,
-              message: 'No positions yet.\nImport a broker CSV to get started.',
+            // Scrollable so it can be pulled to refresh: imports happen
+            // elsewhere, and this screen has no other way to notice one.
+            return RefreshIndicator(
+              onRefresh: () async => _reload(),
+              child: ListView(
+                children: const [
+                  EmptyState(
+                    icon: Icons.inbox_outlined,
+                    message:
+                        'No positions yet.\nImport a broker CSV to get started.',
+                  ),
+                ],
+              ),
             );
           }
 
@@ -102,18 +112,17 @@ class _PortfolioSummary extends StatelessWidget {
       child: Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // Wraps rather than overflowing on a narrow screen or at large text.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 16,
+            runSpacing: 12,
             children: [
               StatTile(label: 'COST BASIS', value: formatMoney(invested)),
               StatTile(
                 label: 'REALIZED',
                 value: formatSignedMoney(realized),
-                tone: realized == 0
-                    ? null
-                    : realized > 0
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.error,
+                tone: moneyTone(realized, theme.colorScheme),
               ),
               StatTile(label: 'HOLDINGS', value: '$openCount'),
             ],
@@ -135,39 +144,58 @@ class _PositionRow extends StatelessWidget {
     final theme = Theme.of(context);
 
     return ListTile(
-      title: Text(
-        position.symbol,
-        style: theme.textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      subtitle: Text(
-        position.isOpen
-            ? '${formatShares(position.quantity)} shares'
-                  '${position.avgCost == null ? '' : ' · avg ${formatMoney(position.avgCost!)}'}'
-            : 'Closed',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
+      minTileHeight: 72,
+      // Both halves live in the title because ListTile caps the height of its
+      // trailing slot and rejects a wide one, which large text runs into.
+      title: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 16,
+        runSpacing: 4,
         children: [
-          Text(
-            formatMoney(position.costBasis),
-            style: theme.textTheme.titleSmall?.merge(tabularFigures),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                position.symbol,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                position.isOpen
+                    ? '${formatShares(position.quantity)} shares'
+                          '${position.avgCost == null ? '' : ' · avg ${formatMoney(position.avgCost!)}'}'
+                    : 'Closed',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
-          if (position.realizedPl != 0)
-            Text(
-              formatSignedMoney(position.realizedPl),
-              style: theme.textTheme.labelSmall
-                  ?.merge(tabularFigures)
-                  .copyWith(
-                    color: position.realizedPl > 0
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.error,
-                  ),
-            ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                formatMoney(position.costBasis),
+                style: theme.textTheme.titleSmall?.merge(tabularFigures),
+              ),
+              if (position.realizedPl != 0)
+                Text(
+                  formatSignedMoney(position.realizedPl),
+                  style: theme.textTheme.labelSmall
+                      ?.merge(tabularFigures)
+                      .copyWith(
+                        color: moneyTone(
+                          position.realizedPl,
+                          theme.colorScheme,
+                        ),
+                      ),
+                ),
+            ],
+          ),
         ],
       ),
       onTap: () => Navigator.of(context).push(

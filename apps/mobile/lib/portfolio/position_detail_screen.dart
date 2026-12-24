@@ -73,6 +73,8 @@ class _PositionDetailScreenState extends State<PositionDetailScreen> {
   }
 
   void _reload() {
+    // Writes finish after the user may have left the screen.
+    if (!mounted) return;
     // Block body on purpose: an arrow closure here returns the Future, and
     // setState asserts that its callback returns nothing.
     setState(() {
@@ -87,27 +89,41 @@ class _PositionDetailScreenState extends State<PositionDetailScreen> {
     setState(() => _savingNote = true);
     try {
       await widget.repository.addNote(instrumentId: _instrumentId, body: body);
+      if (!mounted) return;
       _noteController.clear();
       _reload();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Couldn't save your note. Check your connection and try again.",
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _savingNote = false);
     }
   }
 
   Future<void> _editThesis(Thesis? current) async {
-    final saved = await showThesisEditor(
+    await showThesisEditor(
       context: context,
       repository: widget.repository,
       instrumentId: _instrumentId,
       symbol: widget.position.symbol,
+      onSaved: _reload,
       current: current,
     );
-    if (saved == true) _reload();
   }
 
   @override
   Widget build(BuildContext context) {
     final position = widget.position;
+    final nameStyle = Theme.of(context).textTheme.bodySmall!;
+    final nameHeight =
+        MediaQuery.textScalerOf(context).scale(nameStyle.fontSize!) *
+        nameStyle.height!;
 
     return Scaffold(
       appBar: AppBar(
@@ -115,12 +131,15 @@ class _PositionDetailScreenState extends State<PositionDetailScreen> {
         bottom: position.name == null
             ? null
             : PreferredSize(
-                preferredSize: const Size.fromHeight(20),
+                // Tracks the text size; a fixed height would squeeze the title.
+                preferredSize: Size.fromHeight(nameHeight + 8),
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: Text(
                     position.name!,
-                    style: Theme.of(context).textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: nameStyle,
                   ),
                 ),
               ),
@@ -197,33 +216,38 @@ class _PositionHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  StatTile(
-                    label: 'SHARES',
-                    value: formatShares(position.quantity),
-                  ),
-                  StatTile(
-                    label: 'COST BASIS',
-                    value: formatMoney(position.costBasis),
-                  ),
-                  StatTile(
-                    label: 'AVG COST',
-                    value: position.avgCost == null
-                        ? '—'
-                        : formatMoney(position.avgCost!),
-                  ),
-                ],
+              // Wraps rather than overflowing on a narrow screen or at large
+              // text; full width so the figures still spread out.
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 16,
+                  runSpacing: 12,
+                  children: [
+                    StatTile(
+                      label: 'SHARES',
+                      value: formatShares(position.quantity),
+                    ),
+                    StatTile(
+                      label: 'COST BASIS',
+                      value: formatMoney(position.costBasis),
+                    ),
+                    StatTile(
+                      label: 'AVG COST',
+                      value: position.avgCost == null
+                          ? '—'
+                          : formatMoney(position.avgCost!),
+                    ),
+                  ],
+                ),
               ),
               if (position.realizedPl != 0) ...[
                 const SizedBox(height: 16),
                 StatTile(
                   label: 'REALIZED P/L',
                   value: formatSignedMoney(position.realizedPl),
-                  tone: position.realizedPl > 0
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.error,
+                  tone: moneyTone(position.realizedPl, theme.colorScheme),
                 ),
               ],
               const SizedBox(height: 12),
@@ -259,23 +283,27 @@ class _ThesisCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Text(
-                    isLive
-                        ? 'Written ${formatDate(thesis.writtenAt)}'
-                        : '${formatDate(thesis.writtenAt)} — superseded ${formatDate(thesis.supersededAt)}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (thesis.conviction != null)
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 4,
+                  children: [
                     Text(
-                      'Conviction ${thesis.conviction}/5',
-                      style: theme.textTheme.labelSmall,
+                      isLive
+                          ? 'Written ${formatDate(thesis.writtenAt)}'
+                          : '${formatDate(thesis.writtenAt)} — superseded ${formatDate(thesis.supersededAt)}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                ],
+                    if (thesis.conviction != null)
+                      Text(
+                        'Conviction ${thesis.conviction}/5',
+                        style: theme.textTheme.labelSmall,
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
               Text(
@@ -365,6 +393,9 @@ class _NoteComposer extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              // The field is cleared once the save lands, so anything typed in
+              // the meantime would be lost.
+              readOnly: saving,
               minLines: 1,
               maxLines: 4,
               textCapitalization: TextCapitalization.sentences,
@@ -378,6 +409,7 @@ class _NoteComposer extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           IconButton.filled(
+            tooltip: 'Add note',
             onPressed: saving ? null : onSubmit,
             icon: saving
                 ? const SizedBox(

@@ -20,6 +20,7 @@ import {
 import { CONTEXT_CLOSE, CONTEXT_OPEN } from "./context.ts";
 import { DisclosureNotAcceptedError, REQUIRED_DISCLOSURE_VERSION } from "./disclosure.ts";
 import { SYSTEM_PROMPT, TASK_PROMPTS } from "./system_prompt.ts";
+import { AnthropicProvider, IncompleteResponseError } from "./providers.ts";
 import type { Provider, ProviderId, ProviderRequest, ProviderStream, Usage } from "./providers.ts";
 import type { DigestRecord, DigestStore } from "./store.ts";
 import type { NoteRow, PositionRow, ThesisRow } from "./types.ts";
@@ -280,6 +281,27 @@ Deno.test("an empty completion is an error, not a stored blank digest", async ()
   provider.chunks = ["", "   "];
 
   await assertRejects(() => handleDigest(USER, config(store, provider)), EmptyDigestError);
+  assertEquals(store.saved, undefined);
+});
+
+Deno.test("a digest cut off mid-sentence is never stored", async () => {
+  const store = new FakeStore();
+  const frames = [
+    { type: "content_block_delta", delta: { type: "text_delta", text: "Your AAPL exit cond" } },
+    { type: "message_delta", delta: { stop_reason: "max_tokens" } },
+  ];
+  const provider = new AnthropicProvider({
+    apiKey: "test-key-not-real",
+    fetchImpl: () =>
+      Promise.resolve(
+        new Response(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("")),
+      ),
+  });
+
+  await assertRejects(
+    () => handleDigest(USER, { kind: "weekly-review", store, provider }),
+    IncompleteResponseError,
+  );
   assertEquals(store.saved, undefined);
 });
 

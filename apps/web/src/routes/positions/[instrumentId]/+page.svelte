@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { formatDate, formatMoney, formatShares, formatSignedMoney } from '#lib/core/formatting.ts';
+	import { tick } from 'svelte';
+	import {
+		formatDate,
+		formatMoney,
+		formatShares,
+		formatSignedMoney,
+		moneyTone
+	} from '#lib/core/formatting.ts';
+	import { createLoader, type LoadState } from '#lib/core/loader.ts';
 	import ThesisEditor from '#lib/journal/ThesisEditor.svelte';
 	import { isLive, type Note, type Thesis } from '#lib/journal/models.ts';
 	import { lotCostBasis, type Position, type PositionLot } from '#lib/portfolio/models.ts';
@@ -23,13 +31,14 @@
 		notes: Note[];
 	}
 
-	const instrumentId = $derived(page.params.instrumentId ?? '');
+	// Fixed for the life of this component: the layout rebuilds it for each path.
+	const instrumentId = page.params.instrumentId ?? '';
 
 	/**
 	 * Everything for one position is fetched together so the screen renders in a
 	 * single pass rather than four staggered spinners.
 	 */
-	async function load(id: string): Promise<Detail> {
+	async function fetchDetail(id: string): Promise<Detail> {
 		const [position, lots, theses, notes] = await Promise.all([
 			fetchPosition(id),
 			fetchLots(id),
@@ -39,31 +48,24 @@
 		return { position, lots, theses, notes };
 	}
 
-	let reloadNonce = $state(0);
+	let detail = $state.raw<LoadState<Detail>>({ value: null, failed: false });
 	let editing = $state(false);
 	let noteBody = $state('');
 	let savingNote = $state(false);
 	let noteError = $state<string | null>(null);
 
-	// Derived, not plain state: SvelteKit reuses this component when you navigate
-	// from one position to another, so a fetch fired once at init would leave the
-	// previous holding's data on screen.
-	const detail = $derived.by(() => {
-		void reloadNonce; // referenced so bumping it re-runs the fetch
-		return load(instrumentId);
-	});
+	let noteField = $state<HTMLTextAreaElement>();
+	let editButton = $state<HTMLButtonElement>();
 
-	function reload() {
-		reloadNonce += 1;
+	// Not `{#await}`: a refresh after saving a note must leave an open thesis
+	// editor, and what is typed in it, alone.
+	const loader = createLoader<Detail>((next) => (detail = next));
+
+	function reload(): Promise<boolean> {
+		return loader.load(() => fetchDetail(instrumentId));
 	}
 
-	// Same reuse: an editor left open on one holding must not carry over.
-	$effect(() => {
-		void instrumentId;
-		editing = false;
-		noteBody = '';
-		noteError = null;
-	});
+	void reload();
 
 	function liveThesis(theses: Thesis[]): Thesis | null {
 		return theses.find(isLive) ?? null;
@@ -71,12 +73,6 @@
 
 	function history(theses: Thesis[]): Thesis[] {
 		return theses.filter((thesis) => !isLive(thesis));
-	}
-
-	function tone(value: number): 'positive' | 'negative' | null {
-		if (value > 0) return 'positive';
-		if (value < 0) return 'negative';
-		return null;
 	}
 
 	async function submitNote(event: SubmitEvent) {
@@ -88,26 +84,47 @@
 		noteError = null;
 		try {
 			await addNote(body, instrumentId);
-			noteBody = '';
-			reload();
 		} catch {
 			noteError = "Couldn't save that note.";
-		} finally {
 			savingNote = false;
+			return;
 		}
+
+		noteBody = '';
+		// Say so if it saved but the list is stale, or it looks lost and gets re-added.
+		if (!(await reload())) noteError = "Note saved, but this page couldn't be refreshed.";
+		savingNote = false;
+
+		// "Add" is disabled again now the box is empty, which would drop focus.
+		await tick();
+		if (document.activeElement === document.body) noteField?.focus();
+	}
+
+	/** Hand focus back to the button that opened the editor. */
+	async function closeEditor() {
+		editing = false;
+		await tick();
+		editButton?.focus();
 	}
 
 	function thesisSaved() {
-		editing = false;
-		reload();
+		void closeEditor();
+		void reload();
 	}
 </script>
 
 <p class="back"><a href="/">← Portfolio</a></p>
 
-{#await detail}
-	<p class="muted">Loading position…</p>
-{:then data}
+{#if detail.failed}
+	<ErrorState onRetry={reload} />
+{/if}
+
+{#if detail.value === null}
+	{#if !detail.failed}
+		<p class="muted" role="status">Loading position…</p>
+	{/if}
+{:else}
+	{@const data = detail.value}
 	{#if data.position === null}
 		<EmptyState message="No such position. It may have been removed from the ledger." />
 	{:else}
@@ -134,17 +151,20 @@
 					<StatTile
 						label="REALIZED P/L"
 						value={formatSignedMoney(position.realizedPl)}
-						tone={tone(position.realizedPl)}
+						tone={moneyTone(position.realizedPl)}
 					/>
 				</div>
 			{/if}
-			<p class="muted held">Held since {formatDate(position.firstAcquiredOn)}</p>
+			<!-- Null once everything is sold. -->
+			{#if position.firstAcquiredOn}
+				<p class="muted held">Held since {formatDate(position.firstAcquiredOn)}</p>
+			{/if}
 		</section>
 
 		<SectionHeader title="Thesis">
 			{#snippet action()}
 				{#if !editing}
-					<button type="button" onclick={() => (editing = true)}>
+					<button type="button" bind:this={editButton} onclick={() => (editing = true)}>
 						{live === null ? 'Write' : 'Revise'}
 					</button>
 				{/if}
@@ -157,7 +177,7 @@
 				symbol={position.symbol}
 				current={live}
 				onsaved={thesisSaved}
-				oncancel={() => (editing = false)}
+				oncancel={closeEditor}
 			/>
 		{/if}
 
@@ -196,7 +216,14 @@
 		<SectionHeader title="Notes" />
 		<form class="composer" onsubmit={submitNote}>
 			<label class="sr-only" for="note">Add a note</label>
-			<textarea id="note" rows="2" placeholder="Add a note…" bind:value={noteBody}></textarea>
+			<textarea
+				id="note"
+				rows="2"
+				placeholder="Add a note…"
+				bind:this={noteField}
+				bind:value={noteBody}
+				readonly={savingNote}
+			></textarea>
 			<button class="primary" type="submit" disabled={savingNote || noteBody.trim() === ''}>
 				{savingNote ? 'Saving…' : 'Add'}
 			</button>
@@ -211,16 +238,14 @@
 			<ul class="rows card">
 				{#each data.notes as note (note.id)}
 					<li class="note">
-						<span>{note.body}</span>
+						<span class="body">{note.body}</span>
 						<span class="muted sub">{formatDate(note.createdAt)}</span>
 					</li>
 				{/each}
 			</ul>
 		{/if}
 	{/if}
-{:catch}
-	<ErrorState onRetry={reload} />
-{/await}
+{/if}
 
 {#snippet thesisCard(thesis: Thesis, live: boolean)}
 	<article class="thesis card" class:superseded={!live}>
@@ -333,6 +358,11 @@
 		gap: 0.2rem;
 	}
 
+	.note .body {
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+
 	.sub {
 		font-size: 0.8rem;
 	}
@@ -348,16 +378,5 @@
 		margin: 0 0 0.75rem;
 		color: var(--negative);
 		font-size: 0.85rem;
-	}
-
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 </style>

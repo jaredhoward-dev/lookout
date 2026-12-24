@@ -40,22 +40,28 @@ export async function handleImport(
   const makeAdapter = ADAPTERS[source];
   if (!makeAdapter) throw new UnsupportedSourceError(source);
 
-  const { transactions, skipped } = makeAdapter().parse(content);
-  const rowsSeen = transactions.length + skipped.length;
-
   const runId = await store.startRun(userId, source);
 
+  // Declared out here so a failure is recorded with what had happened by then.
+  let rowsSeen = 0;
+  let rowsImported = 0;
+  let rowsSkipped = 0;
+
   try {
+    const { transactions, skipped } = makeAdapter().parse(content);
+    rowsSeen = transactions.length + skipped.length;
+    rowsSkipped = skipped.length;
+
     const instruments = await store.resolveInstruments(transactions.map((t) => t.symbol));
 
     const resolved: Array<Parameters<LedgerStore["insertTransactions"]>[3][number]> = [];
     const unresolved: SkippedRow[] = [];
 
-    transactions.forEach((transaction, i) => {
+    transactions.forEach((transaction) => {
       const instrumentId = instruments.get(transaction.symbol.toUpperCase());
       if (instrumentId === undefined) {
         unresolved.push({
-          row: i + 1,
+          row: transaction.row,
           reason: `could not resolve instrument "${transaction.symbol}"`,
           raw: transaction.raw,
         });
@@ -64,17 +70,23 @@ export async function handleImport(
       resolved.push({ ...transaction, instrumentId });
     });
 
-    const rowsImported = await store.insertTransactions(userId, runId, source, resolved);
+    rowsImported = await store.insertTransactions(userId, runId, source, resolved);
 
-    // Only rebuild the projection when the ledger actually moved.
-    if (rowsImported > 0) await store.recompute(userId);
+    // Rebuild even when every row was a duplicate: an earlier import may have
+    // written them and then failed before its recompute, and re-importing the
+    // same file is how the user recovers. The replay is idempotent and cheap.
+    if (resolved.length > 0) await store.recompute(userId);
 
     const allSkipped = [...skipped, ...unresolved];
-    await store.finishRun(runId, "succeeded", {
-      rowsSeen,
-      rowsImported,
-      rowsSkipped: allSkipped.length,
-    });
+    rowsSkipped = allSkipped.length;
+
+    const refused = skipped.find((s) => s.row === 0);
+    await store.finishRun(
+      runId,
+      refused ? "failed" : "succeeded",
+      { rowsSeen, rowsImported, rowsSkipped },
+      refused?.reason,
+    );
 
     return {
       ingestRunId: runId,
@@ -87,7 +99,7 @@ export async function handleImport(
     const message = error instanceof Error ? error.message : String(error);
     // Best-effort: if recording the failure also fails, surface the original.
     await store
-      .finishRun(runId, "failed", { rowsSeen, rowsImported: 0, rowsSkipped: skipped.length }, message)
+      .finishRun(runId, "failed", { rowsSeen, rowsImported, rowsSkipped }, message)
       .catch(() => {});
     throw error;
   }

@@ -87,10 +87,21 @@ export async function assembleContext(
  * A note containing one would hand the note author — or a broker export, or
  * anything else that got into the journal — the ability to write instructions
  * that appear to come from outside the block.
+ *
+ * The reader is a model, not a parser, so this matches what *reads* as the
+ * marker: spacing, attributes, a missing `>`, and invisible format characters
+ * (zero-width space and friends) between the letters. Only the marker itself is
+ * replaced; text after it stays.
  */
 export function redactBoundaryMarkers(text: string): string {
-  return text.replace(/<\/?\s*context\s*>/gi, "[context-marker-removed]");
+  return text.replace(BOUNDARY_MARKER, "[context-marker-removed]");
 }
+
+const GAP = "[\\s\\p{Cf}]*";
+const BOUNDARY_MARKER = new RegExp(
+  `<${GAP}/?${GAP}${[..."context"].join("\\p{Cf}*")}(?![\\p{L}\\p{N}_-])(?:${GAP}/?${GAP}>)?`,
+  "giu",
+);
 
 function line(label: string, value: string | null): string | null {
   if (value === null) return null;

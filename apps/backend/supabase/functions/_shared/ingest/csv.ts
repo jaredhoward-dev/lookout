@@ -5,6 +5,10 @@
  * grammar is tiny, and an edge function with no third-party import is one less
  * supply-chain surface. Handles quoted fields containing commas, newlines and
  * doubled quotes, plus CRLF and a UTF-8 BOM (Robinhood's export carries one).
+ *
+ * A quote only opens a field at the field's start; anywhere else it is a literal
+ * (`3" pipe`). A quoted field that never closes throws, because everything after
+ * the quote has been read as one cell and the rows inside it would vanish.
  */
 export function parseCsv(input: string): string[][] {
   const rows: string[][] = [];
@@ -32,7 +36,7 @@ export function parseCsv(input: string): string[][] {
       continue;
     }
 
-    if (c === '"') {
+    if (c === '"' && field.trim() === "") {
       inQuotes = true;
       i++;
       continue;
@@ -59,6 +63,8 @@ export function parseCsv(input: string): string[][] {
     field += c;
     i++;
   }
+
+  if (inQuotes) throw new Error("a quoted field is never closed; the file may be cut short");
 
   if (field.length > 0 || row.length > 0) {
     row.push(field);

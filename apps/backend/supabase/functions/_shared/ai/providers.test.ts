@@ -1,9 +1,11 @@
 import { assertEquals, assertInstanceOf, assertRejects, assertStringIncludes } from "@std/assert";
 import {
   AnthropicProvider,
+  DEFAULT_ANTHROPIC_BASE_URL,
   DEFAULT_ANTHROPIC_MODEL,
   DEFAULT_OLLAMA_BASE_URL,
   DEFAULT_OLLAMA_MODEL,
+  IncompleteResponseError,
   ModelNotInstalledError,
   modelNotInstalledMessage,
   OpenAiCompatibleProvider,
@@ -152,7 +154,9 @@ Deno.test("the local provider streams content and reports usage", async () => {
 });
 
 Deno.test("a local provider needs no credential", async () => {
-  const { impl, calls } = recordingFetch(() => sse([JSON.stringify({ choices: [{ delta: { content: "hi" } }] })]));
+  const { impl, calls } = recordingFetch(() => 
+    sse([JSON.stringify({ choices: [{ delta: { content: "hi" }, finish_reason: "stop" }] })])
+  );
 
   await drain(new OpenAiCompatibleProvider({ fetchImpl: impl }));
 
@@ -219,6 +223,7 @@ Deno.test("keep-alives and unparseable frames are ignored, not fatal", async () 
         "data: \n\n",
         "data: not json\n\n",
         `data: ${JSON.stringify({ type: "content_block_delta", delta: { type: "text_delta", text: "ok" } })}\n\n`,
+        `data: ${JSON.stringify({ type: "message_delta", delta: { stop_reason: "end_turn" } })}\n\n`,
       ].join(""),
       { status: 200 },
     )
@@ -246,6 +251,100 @@ Deno.test("an Anthropic error event aborts the stream", async () => {
   }, ProviderError, "overloaded_error");
 });
 
+// --- responses that did not finish ------------------------------------------
+
+const ANTHROPIC_TEXT = JSON.stringify({
+  type: "content_block_delta",
+  delta: { type: "text_delta", text: "Your AAPL exit cond" },
+});
+
+function anthropicStop(reason: string): string {
+  return JSON.stringify({
+    type: "message_delta",
+    delta: { stop_reason: reason },
+    usage: { output_tokens: 512 },
+  });
+}
+
+for (
+  const [reason, stop] of [
+    ["truncated", "max_tokens"],
+    ["truncated", "model_context_window_exceeded"],
+    ["refused", "refusal"],
+    ["interrupted", null],
+  ] as const
+) {
+  Deno.test(`Anthropic: a ${reason} response is an error (${stop ?? "no stop reason"})`, async () => {
+    const { impl } = recordingFetch(() => 
+      sse(stop === null ? [ANTHROPIC_TEXT] : [ANTHROPIC_TEXT, anthropicStop(stop)])
+    );
+    const provider = new AnthropicProvider({ apiKey: "test-key-not-real", fetchImpl: impl });
+
+    const error = await assertRejects(() => drain(provider), IncompleteResponseError);
+    assertEquals(error.reason, reason);
+  });
+}
+
+Deno.test("an unfinished response still reports the tokens it cost", async () => {
+  const { impl } = recordingFetch(() => sse([ANTHROPIC_TEXT, anthropicStop("max_tokens")]));
+  const provider = new AnthropicProvider({ apiKey: "test-key-not-real", fetchImpl: impl });
+
+  await assertRejects(() => drain(provider), IncompleteResponseError, "output tokens: 512");
+});
+
+for (
+  const [reason, finish] of [
+    ["truncated", "length"],
+    ["refused", "content_filter"],
+    ["interrupted", null],
+  ] as const
+) {
+  Deno.test(`local provider: a ${reason} response is an error`, async () => {
+    const chunk = JSON.stringify({ choices: [{ delta: { content: "par" }, finish_reason: finish }] });
+    const { impl } = recordingFetch(() => sse(finish === null ? [chunk] : [chunk, "[DONE]"]));
+
+    const error = await assertRejects(
+      () => drain(new OpenAiCompatibleProvider({ fetchImpl: impl })),
+      IncompleteResponseError,
+    );
+    assertEquals(error.reason, reason);
+  });
+}
+
+// --- transport failures -----------------------------------------------------
+
+Deno.test("an unreachable provider is a ProviderError, not a bare TypeError", async () => {
+  const impl: typeof fetch = () => Promise.reject(new TypeError("connection refused"));
+
+  for (
+    const provider of [
+      new OpenAiCompatibleProvider({ fetchImpl: impl }),
+      new AnthropicProvider({ apiKey: "test-key-not-real", fetchImpl: impl }),
+    ]
+  ) {
+    await assertRejects(() => provider.stream(REQUEST), ProviderError, "connection refused");
+  }
+});
+
+Deno.test("a connection reset mid-stream is a ProviderError", async () => {
+  const impl: typeof fetch = () =>
+    Promise.resolve(
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            controller.error(new TypeError("connection reset"));
+          },
+        }),
+      ),
+    );
+
+  await assertRejects(
+    () => drain(new AnthropicProvider({ apiKey: "test-key-not-real", fetchImpl: impl })),
+    ProviderError,
+    "connection reset",
+  );
+});
+
 // --- selection --------------------------------------------------------------
 
 Deno.test("no configuration at all resolves to the local provider", () => {
@@ -267,6 +366,54 @@ Deno.test("the local provider is selected without any API key present", () => {
 Deno.test("asking for Anthropic without a key names the variable, not a value", () => {
   const error = assertThrowsConfig(() => providerFromEnv({ AI_PROVIDER: "anthropic" }));
   assertStringIncludes(error.message, "ANTHROPIC_API_KEY");
+});
+
+Deno.test("no key, no spend: a missing or blank key refuses before any request", () => {
+  const { impl, calls } = recordingFetch(() => sse([]));
+
+  for (const key of [undefined, "", "  \n"]) {
+    assertThrowsConfig(() =>
+      providerFromEnv({ AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: key }, impl)
+    );
+  }
+  assertEquals(calls.length, 0);
+});
+
+Deno.test("a malformed key is refused without quoting it", () => {
+  // Left to fetch, this becomes `Invalid header value: "<the key>"` in the logs.
+  const error = assertThrowsConfig(() =>
+    providerFromEnv({ AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "test-key\nnot-real" })
+  );
+  assertStringIncludes(error.message, "ANTHROPIC_API_KEY");
+  assertEquals(error.message.includes("not-real"), false);
+});
+
+Deno.test("AI_MODEL is the one value that decides the model on the wire", async () => {
+  const { impl, calls } = recordingFetch(() => sse([anthropicStop("end_turn")]));
+
+  await drain(providerFromEnv({
+    AI_PROVIDER: "anthropic",
+    ANTHROPIC_API_KEY: "test-key-not-real",
+    AI_MODEL: "claude-test-model",
+  }, impl));
+
+  assertEquals(bodyOf(calls[0].init).model, "claude-test-model");
+});
+
+Deno.test("a blank base URL means unset, not a relative request", async () => {
+  const { impl, calls } = recordingFetch(() => sse(["[DONE]", anthropicStop("end_turn")]));
+
+  await drain(providerFromEnv({ OLLAMA_BASE_URL: "" }, impl));
+  await drain(providerFromEnv({
+    AI_PROVIDER: "anthropic",
+    ANTHROPIC_API_KEY: "test-key-not-real",
+    ANTHROPIC_BASE_URL: " ",
+  }, impl));
+
+  assertEquals(calls.map((call) => call.url), [
+    `${DEFAULT_OLLAMA_BASE_URL}/chat/completions`,
+    `${DEFAULT_ANTHROPIC_BASE_URL}/v1/messages`,
+  ]);
 });
 
 Deno.test("an unknown provider is rejected rather than silently defaulted", () => {

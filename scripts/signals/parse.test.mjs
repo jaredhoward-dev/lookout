@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeEntities, deliveredDate, htmlToText, isoDate, parseRss, slug } from "./parse.mjs";
+import { decodeEntities, deliveredDate, htmlToText, isoDate, parseCsv, parseRss, slug } from "./parse.mjs";
 
 test("reads CDATA, escaped and plain RSS fields", () => {
   const [item] = parseRss(
@@ -50,4 +50,13 @@ test("finds the day a speech was given", () => {
 test("file names cannot escape the archive", () => {
   assert.equal(slug("../../etc/passwd"), "etc-passwd");
   assert.throws(() => slug("../.."), /no usable name/);
+});
+
+test("reads quoted CSV fields holding commas, quotes, line breaks and nothing", () => {
+  assert.deepEqual(parseCsv('a,b,c\r\n"x, ""y""\nz",,3\n1,2,""\n'), [
+    { a: 'x, "y"\nz', b: "", c: "3" },
+    { a: "1", b: "2", c: "" },
+  ]);
+  assert.deepEqual(parseCsv("a,b\n1,"), [{ a: "1", b: "" }]);
+  assert.throws(() => parseCsv("a,b\n1,2,3\n"), /uneven/);
 });

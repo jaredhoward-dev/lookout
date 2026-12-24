@@ -14,17 +14,11 @@
  * _shared/ai/system_prompt.ts.
  */
 
-import { handleDigest, EmptyDigestError, EmptyGroundingError } from "../_shared/ai/handler.ts";
-import { DisclosureNotAcceptedError } from "../_shared/ai/disclosure.ts";
-import {
-  ModelNotInstalledError,
-  type Provider,
-  ProviderConfigError,
-  ProviderError,
-  providerFromEnv,
-} from "../_shared/ai/providers.ts";
+import { describeFailure } from "../_shared/ai/failures.ts";
+import { handleDigest } from "../_shared/ai/handler.ts";
+import { type Provider, providerFromEnv } from "../_shared/ai/providers.ts";
 import { PostgrestDigestStore } from "../_shared/ai/store.ts";
-import { DIGEST_KINDS, type DigestKind } from "../_shared/ai/types.ts";
+import { DIGEST_KINDS, requestedKind } from "../_shared/ai/types.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -74,16 +68,16 @@ Deno.serve(async (request) => {
     return json({ error: "function is not configured" }, 500);
   }
 
-  let payload: { kind?: string };
+  let payload: unknown;
   try {
     payload = await request.json();
   } catch {
     return json({ error: "body must be JSON" }, 400);
   }
 
-  const kind = payload.kind ?? "";
-  if (!(DIGEST_KINDS as readonly string[]).includes(kind)) {
-    return json({ error: `unknown kind "${kind}"`, kinds: DIGEST_KINDS }, 400);
+  const kind = requestedKind(payload);
+  if (kind === null) {
+    return json({ error: "unknown or missing kind", kinds: DIGEST_KINDS }, 400);
   }
 
   const userId = await resolveCaller(supabaseUrl, anonKey, authHeader);
@@ -103,38 +97,18 @@ Deno.serve(async (request) => {
   } catch (error) {
     // The message names the missing variable, never its value.
     console.error("ai provider is misconfigured", error);
-    return json({ error: "ai provider is not configured" }, 500);
+    const failure = describeFailure(error);
+    return json(failure.body, failure.status);
   }
 
   const store = new PostgrestDigestStore(supabaseUrl, serviceRoleKey);
 
   try {
-    const result = await handleDigest(userId, { kind: kind as DigestKind, store, provider });
+    const result = await handleDigest(userId, { kind, store, provider });
     return json(result);
   } catch (error) {
-    if (error instanceof DisclosureNotAcceptedError) {
-      return json({
-        error: error.message,
-        code: "disclosure_required",
-        requiredVersion: error.requiredVersion,
-        acceptedVersion: error.acceptedVersion,
-      }, 403);
-    }
-    if (error instanceof EmptyGroundingError) {
-      return json({ error: error.message, code: "empty_journal" }, 422);
-    }
-    if (error instanceof ModelNotInstalledError) {
-      // Actionable and operator-facing: it names a model, not a credential.
-      return json({ error: error.message, code: "model_not_installed" }, 503);
-    }
-    if (error instanceof EmptyDigestError) {
-      return json({ error: error.message, code: "empty_response" }, 502);
-    }
-    if (error instanceof ProviderError || error instanceof ProviderConfigError) {
-      console.error("digest provider failed", error);
-      return json({ error: "the model provider failed", code: "provider_failed" }, 502);
-    }
-    console.error("digest failed", error);
-    return json({ error: "digest failed" }, 500);
+    const failure = describeFailure(error);
+    if (failure.status >= 500) console.error("digest failed", error);
+    return json(failure.body, failure.status);
   }
 });

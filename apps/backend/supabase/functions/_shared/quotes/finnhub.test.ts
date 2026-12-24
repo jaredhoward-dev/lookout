@@ -128,3 +128,25 @@ Deno.test("a missing previous close becomes null rather than zero", async () => 
 
   assertEquals(quotes[0].previousClose, null);
 });
+
+Deno.test("a symbol that never answers times out instead of stalling the refresh", async () => {
+  const answer = fakeFetch({ MSFT: { body: { c: 512.25, pc: 500, t: 1 } } }, []);
+  const { quotes, failures } = await new FinnhubQuoteProvider({
+    apiKey: KEY,
+    baseUrl: "https://finnhub.test/api/v1",
+    minIntervalMs: 0,
+    timeoutMs: 5,
+    fetchImpl: (input, init) => {
+      if (!String(input).includes("HANG")) return answer(input, init);
+      const signal = init?.signal;
+      if (!signal) return Promise.reject(new Error("the request has no timeout"));
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+    },
+  }).fetchQuotes(["HANG", "MSFT"]);
+
+  assertEquals(quotes.map((q) => q.symbol), ["MSFT"]);
+  assertEquals(failures.map((f) => f.symbol), ["HANG"]);
+  assert(failures[0].reason.includes("timeout"), failures[0].reason);
+});
