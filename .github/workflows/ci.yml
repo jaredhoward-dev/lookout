@@ -34,7 +34,7 @@ env:
   # Pinned, not `channel: stable`. project-running was turned red by an
   # unrelated Flutter release publishing new lints mid-PR; a floating SDK
   # makes an upstream release arrive as a random failure rather than a
-  # deliberate bump. Keep in step with project-running's pin.
+  # deliberate bump. Keep in step with .tool-versions.
   FLUTTER_VERSION: "3.50.4"
   # The Supabase CLI version the local stack + pgTAP suite are validated
   # against. Pinned for the same reason as Flutter. Must be new enough to
