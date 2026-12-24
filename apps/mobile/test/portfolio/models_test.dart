@@ -79,11 +79,8 @@ void main() {
   group('Thesis', () {
     test('is live only until superseded', () {
       expect(
-        Thesis.fromJson({
-          'id': 't1',
-          'rationale': 'x',
-          'superseded_at': null,
-        }).isLive,
+        Thesis.fromJson({'id': 't1', 'rationale': 'x', 'superseded_at': null})
+            .isLive,
         isTrue,
       );
       expect(
@@ -100,11 +97,8 @@ void main() {
   test('a note without an instrument is portfolio-wide', () {
     expect(Note.fromJson({'id': 'n1', 'body': 'x'}).isPortfolioWide, isTrue);
     expect(
-      Note.fromJson({
-        'id': 'n1',
-        'body': 'x',
-        'instrument_id': 'inst-1',
-      }).isPortfolioWide,
+      Note.fromJson({'id': 'n1', 'body': 'x', 'instrument_id': 'inst-1'})
+          .isPortfolioWide,
       isFalse,
     );
   });

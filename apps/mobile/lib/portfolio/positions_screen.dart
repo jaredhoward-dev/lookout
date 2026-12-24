@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/formatting.dart';
 import '../ui/theme.dart';
@@ -58,8 +58,7 @@ class _PositionsScreenState extends State<PositionsScreen> {
                 children: const [
                   EmptyState(
                     icon: Icons.inbox_outlined,
-                    message:
-                        'No positions yet.\nImport a broker CSV to get started.',
+                    message: 'No positions yet.\nImport a broker CSV to get started.',
                   ),
                 ],
               ),

@@ -7,7 +7,7 @@ name: lookout_workspace
 publish_to: none
 
 environment:
-  sdk: ^3.12.2
+  sdk: ^3.13.0
 
 workspace:
   - apps/mobile
