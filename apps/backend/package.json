@@ -10,6 +10,6 @@
     "test:unit": "deno test --quiet supabase/functions/",
     "test:db": "supabase test db",
     "check": "deno check supabase/functions/",
-    "gen:types": "supabase gen types typescript --local > supabase/functions/_shared/database.types.ts"
+    "gen:types": "supabase gen types typescript > supabase/functions/_shared/database.types.ts"
   }
 }
