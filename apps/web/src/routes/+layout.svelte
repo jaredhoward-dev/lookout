@@ -118,12 +118,12 @@
 		<nav>
 			<a
 				href="/"
-				class:current={page.url.pathname === '/'}
+				class={{ current: page.url.pathname === '/' }}
 				aria-current={page.url.pathname === '/' ? 'page' : undefined}>Portfolio</a
 			>
 			<a
 				href="/import"
-				class:current={page.url.pathname.startsWith('/import')}
+				class={{ current: page.url.pathname.startsWith('/import') }}
 				aria-current={page.url.pathname.startsWith('/import') ? 'page' : undefined}>Import</a
 			>
 		</nav>

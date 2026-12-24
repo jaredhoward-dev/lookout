@@ -124,13 +124,13 @@
 		<p class="muted" role="status">Loading position…</p>
 	{/if}
 {:else}
-	{@const data = detail.value}
+	{const data = $derived(detail.value)}
 	{#if data.position === null}
 		<EmptyState message="No such position. It may have been removed from the ledger." />
 	{:else}
-		{@const position = data.position}
-		{@const live = liveThesis(data.theses)}
-		{@const previously = history(data.theses)}
+		{const position = $derived(data.position)}
+		{const live = $derived(liveThesis(data.theses))}
+		{const previously = $derived(history(data.theses))}
 
 		<h1>{position.symbol}</h1>
 		{#if position.name}
@@ -248,7 +248,7 @@
 {/if}
 
 {#snippet thesisCard(thesis: Thesis, live: boolean)}
-	<article class="thesis card" class:superseded={!live}>
+	<article class={['thesis card', { superseded: !live }]}>
 		<header>
 			<span class="muted sub">
 				{#if live}
