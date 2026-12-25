@@ -1,6 +1,12 @@
 # The repo's real CI. Its `CI gate` job is the single required status check
 # on `main`; every other job here feeds into it, so adding a job means adding
-# it to that job's `needs` list and nothing else.
+# it to that job's `needs` list — and, if the job only runs when one area
+# changed, to the gate's `AREA_JOBS` map.
+#
+# A pull request runs only the jobs it can affect: the `changes` job works
+# out which areas it touched and each heavy job is conditional on its area.
+# The mapping lives in `.github/scripts/changed-areas.sh`. A push to `main`
+# always runs everything.
 #
 # `ci-gate-docs.yml` is the companion for the inverse path set: this workflow
 # is skipped wholesale on docs-only / *.md / .claude-only PRs (the
@@ -45,8 +51,42 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------
+  # Which areas does this run have to cover? Plain `git diff` over the
+  # pull request's merge commit — no third-party action, no token. The
+  # script answers "everything" for a push, for a change to anything every
+  # job reads (this file, the composite action, .tool-versions, the
+  # lockfile, the root package.json) and whenever it cannot tell.
+  #
+  # The heavy jobs below are skipped when this job says their area is
+  # untouched — and also, by GitHub's own rules, when this job fails or is
+  # cancelled. The gate tells those two apart: it requires this job to have
+  # succeeded, and every job this job asked for to have actually run.
+  # ---------------------------------------------------------------------
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.areas.outputs.backend }}
+      web: ${{ steps.areas.outputs.web }}
+      mobile: ${{ steps.areas.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit and both its parents: enough for the script to
+          # diff against the base branch without fetching the whole history.
+          fetch-depth: 2
+      - name: Work out which areas changed
+        id: areas
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: bash .github/scripts/changed-areas.sh | tee -a "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------
   # Structure guards. Pure static file reads — no toolchain, no database,
-  # so they fail in seconds rather than after a full stack boot.
+  # so they fail in seconds rather than after a full stack boot. Cheap
+  # enough to run on every pull request whatever it touched, which is why
+  # `scripts/` and `bin/` need no area of their own.
   # ---------------------------------------------------------------------
   guards:
     name: Structure guards
@@ -64,6 +104,11 @@ jobs:
       # Offline: every page the collector reads is faked in the tests.
       - name: Signal collector tests
         run: node --test scripts/signals/*.test.mjs
+      # The path mapping the `changes` job trusts, including its fail-closed
+      # cases. Here rather than in that job so a broken script fails a job
+      # the gate always requires.
+      - name: Changed-areas script tests
+        run: bash .github/scripts/changed-areas.test.sh
 
   # ---------------------------------------------------------------------
   # Edge functions: typecheck + Deno unit tests. No database — these are
@@ -71,6 +116,8 @@ jobs:
   # ---------------------------------------------------------------------
   backend-unit:
     name: Edge Function tests (Deno)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -116,6 +163,11 @@ jobs:
   # ---------------------------------------------------------------------
   backend-db:
     name: Database tests (pgTAP)
+    # Same area as the Deno job, not a narrower one: `supabase start` reads
+    # config.toml and mounts the functions directory, so nothing under
+    # apps/backend is provably irrelevant to the stack this job boots.
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     # Steady-state is a few minutes, but the stack-start retry can spend
     # two attempts on a slow image pull. See the composite action.
@@ -137,6 +189,8 @@ jobs:
   # ---------------------------------------------------------------------
   web:
     name: Web (check, test, build)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -162,6 +216,8 @@ jobs:
   # ---------------------------------------------------------------------
   mobile:
     name: Mobile (analyze, format, test)
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -189,30 +245,47 @@ jobs:
         run: pnpm run test:mobile
 
   # ---------------------------------------------------------------------
-  # The gate. This job's name is the single required status check on main;
-  # it passes only when every upstream job succeeded or was skipped.
+  # The gate. This job's name is the single required status check on main.
+  #
+  # "Skipped" is only a pass for a job the `changes` job said this run does
+  # not need. So: `changes` itself must have succeeded (a failed or
+  # cancelled one skips every job that needs it, which would otherwise read
+  # as a clean run); a job whose area changed must have succeeded, not been
+  # skipped; and a job with no entry in AREA_JOBS — the guards, or anything
+  # added later without a condition — must have succeeded outright.
   # ---------------------------------------------------------------------
   ci-gate:
     name: CI gate
     runs-on: ubuntu-latest
     if: always()
     needs:
+      - changes
       - guards
       - backend-unit
       - backend-db
       - web
       - mobile
     steps:
-      - name: Require every upstream job to have passed
+      - name: Require every job this run needed to have passed
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          # job id -> the `changes` output its `if:` reads.
+          AREA_JOBS: '{"backend-unit":"backend","backend-db":"backend","web":"web","mobile":"mobile"}'
         run: |
           echo "$NEEDS_JSON"
-          bad=$(echo "$NEEDS_JSON" | jq -r \
-            'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key)=\(.value.result)"')
+          bad=$(echo "$NEEDS_JSON" | jq -r --argjson area "$AREA_JOBS" '
+            (.changes.result == "success") as $known
+            | (.changes.outputs // {}) as $wanted
+            | to_entries[]
+            | .key as $job
+            | .value.result as $result
+            | (if ($area | has($job)) and $known and $wanted[$area[$job]] == "false"
+               then ["success", "skipped"] else ["success"] end) as $ok
+            | select($ok | index($result) | not)
+            | "\($job)=\($result)"')
           if [ -n "$bad" ]; then
-            echo "::error::CI gate failing — upstream jobs did not pass:"
+            echo "::error::CI gate failing — these jobs were needed and did not pass:"
             echo "$bad"
             exit 1
           fi
-          echo "All upstream jobs passed."
+          echo "Every job this run needed passed."
