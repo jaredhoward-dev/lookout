@@ -6,6 +6,7 @@ briefs that are tied to decisions.
 ```bash
 pnpm signals:collect                                # every source
 pnpm signals:collect --source presidential-remarks  # one source
+pnpm signals:collect --daily                        # only sources with short lists
 pnpm signals:search tariffs canada                  # search everything saved
 pnpm signals:search --since 2026-10-01 hormuz       # newest first, from a date
 ```
@@ -15,6 +16,27 @@ Files go to `<archive>/<source>/<year>/<date>-<id>.md`. The archive defaults to
 saved file is never changed or deleted, because official pages do get edited and
 removed. The command exits 1 if a source or document failed. An empty feed and a
 site's error page served in place of a document count as failures.
+
+## Daily and weekly runs
+
+A source can only be collected while an item is still on its list. The full run is
+weekly, and two lists are shorter than that leaves room for, so `--daily` collects
+just those two:
+
+| Source | Its list holds |
+| --- | --- |
+| UN press | 10 items, about 2 days |
+| European Commission press corner | 100 items, 12 days |
+
+- **The rule:** a source is in the daily run when its list was measured to reach back
+  under 14 days. The figure is `holdsDays` in `scripts/signals/sources.mjs`, taken from
+  the tables below.
+- **Not measured, not included:** a source with no figure is left to the weekly run. The
+  White House feed (30 items) is one; the Federal Register covers the same actions.
+- **Still run the full collection weekly.** The daily run does not replace it.
+- **UN press on a busy day:** 10 items is about two days on average, so a day with more
+  than 10 releases can still lose some.
+- `--daily` cannot be combined with `--source`.
 
 ## The database
 
@@ -47,7 +69,7 @@ summary with a link to the full document:
 | [GAO reports](https://www.gao.gov/rss/reports.xml) | Whether federal programs work; Congress's auditor |
 | [CBO publications](https://www.cbo.gov/publications/all/rss.xml) | What laws and budgets cost |
 | [FactCheck.org](https://www.factcheck.org/feed/) | Claims by politicians of both parties |
-| [UN press](https://press.un.org/en/rss.xml) | Other governments' positions. The feed holds only 10 items, about two days, so a weekly run misses most |
+| [UN press](https://press.un.org/en/rss.xml) | Other governments' positions. The feed holds only 10 items, about two days, so it is collected by the daily run |
 
 Congress and the courts, the other two branches:
 
@@ -62,7 +84,7 @@ revised; the docket link is the lasting one. An opinion's summary is saved as fi
 seen, and the list of a new term may be empty until its first opinion.
 
 Other governments, energy and conflict data. "Holds" is how far back the source's own
-list went on 2026-12-23, so a weekly run has room to spare; the Commission has the least, at 12 days:
+list went on 2026-12-23. A weekly run has room to spare except for the Commission, at 12 days, which the daily run also collects:
 
 | Source | What it gives | Holds | Terms |
 | --- | --- | --- | --- |
