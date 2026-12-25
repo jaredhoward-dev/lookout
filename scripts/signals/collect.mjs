@@ -2,7 +2,10 @@
 /**
  * Archive official statements and actions as text files.
  *
- *   node scripts/signals/collect.mjs --out <dir> [--source <id>] [--limit <n>]
+ *   node scripts/signals/collect.mjs --out <dir> [--source <id> | --daily] [--limit <n>]
+ *
+ * --daily collects only the sources whose own list reaches back under two weeks,
+ * which a weekly run would miss items from.
  *
  * Writes <out>/<source>/<year>/<date>-<id>.md and never changes or deletes a file
  * that exists: pages get edited and removed, and the archive is the record.
@@ -113,9 +116,27 @@ export async function collectSource(source, { out, limit = Infinity, fetchImpl =
 export const runFailed = (results, named) =>
   results.some((result) => result.failures.length > 0 || (named && result.notConfigured));
 
+const DAILY_UNDER_DAYS = 14; // a list shorter than this can lose items between weekly runs
+
+/** Every source, the one named, or for a daily run those whose list is known to be short. */
+export function chooseSources(sources, { source, daily } = {}) {
+  if (source && daily) throw new Error("--daily and --source cannot be used together");
+  if (daily) return sources.filter((entry) => entry.holdsDays < DAILY_UNDER_DAYS);
+  const chosen = sources.filter((entry) => !source || entry.id === source);
+  if (chosen.length === 0) {
+    throw new Error(`unknown source; use one of: ${sources.map((s) => s.id).join(", ")}`);
+  }
+  return chosen;
+}
+
 async function main() {
   const { values } = parseArgs({
-    options: { out: { type: "string" }, source: { type: "string" }, limit: { type: "string" } },
+    options: {
+      out: { type: "string" },
+      source: { type: "string" },
+      daily: { type: "boolean" },
+      limit: { type: "string" },
+    },
   });
   const out = resolve(values.out ?? process.env.LOOKOUT_ARCHIVE ?? "../lookout-private/archive");
   if (!existsSync(dirname(out)) || !statSync(dirname(out)).isDirectory()) {
@@ -123,10 +144,7 @@ async function main() {
   }
   const limit = values.limit === undefined ? Infinity : Number(values.limit);
   if (!(limit > 0)) throw new Error("--limit must be a positive number");
-  const chosen = SOURCES.filter((source) => !values.source || source.id === values.source);
-  if (chosen.length === 0) {
-    throw new Error(`unknown source; use one of: ${SOURCES.map((s) => s.id).join(", ")}`);
-  }
+  const chosen = chooseSources(SOURCES, values);
 
   const results = await Promise.all(chosen.map((source) => collectSource(source, { out, limit })));
   for (const { source, listed, saved, failures, notConfigured } of results) {

@@ -8,6 +8,10 @@
  * passes the page through `extract`. A source that needs settings or several feeds
  * has `open` instead, returning { items, failures } or { notConfigured }; its items
  * may have `load`, which fetches the text.
+ *
+ * `holdsDays` is how many days back the source's own list reached when it was
+ * measured (docs/signals.md). It is left out where that was not measured. A short
+ * one puts the source in the collector's daily run.
  */
 import { form4Source } from "./form4.mjs";
 import { deliveredDate, htmlToText, isoDate, parseCsv, parseRss, slug } from "./parse.mjs";
@@ -156,13 +160,14 @@ export const SOURCES = [
   summaries("gao-reports", "https://www.gao.gov/rss/reports.xml"),
   summaries("cbo-publications", "https://www.cbo.gov/publications/all/rss.xml"),
   summaries("fact-checks", "https://www.factcheck.org/feed/"),
-  summaries("un-press", "https://press.un.org/en/rss.xml"),
+  summaries("un-press", "https://press.un.org/en/rss.xml", { holdsDays: 2 }),
 
   // Congress and the courts.
   {
     // The feed's date is when GPO posted the file, and old laws are posted again.
     // Filing by the day a law was enacted keeps one file per law.
     id: "public-laws",
+    holdsDays: 180,
     feed: "https://www.govinfo.gov/rss/plaw.xml",
     list: (body) =>
       parseRss(body).map((item) => {
@@ -218,6 +223,7 @@ export const SOURCES = [
   {
     // Foreign Office, Defence and No 10. A page republished later is a new file.
     id: "uk-government",
+    holdsDays: 23,
     pauseMs: 500, // four at once stays under GOV.UK's limit of 10 requests a second
     feed:
       "https://www.gov.uk/api/search.json?count=100&order=-public_timestamp" +
@@ -238,9 +244,11 @@ export const SOURCES = [
   summaries(
     "eu-commission",
     "https://ec.europa.eu/commission/presscorner/api/rss?language=en&pagesize=100",
+    { holdsDays: 12 },
   ),
   {
     id: "canada-global-affairs",
+    holdsDays: 39,
     feed:
       "https://api.io.canada.ca/io-server/gc/news/en/v2?dept=departmentofforeignaffairstradeanddevelopment" +
       "&sort=publishedDate&orderBy=desc&pick=50&format=json",
@@ -257,6 +265,7 @@ export const SOURCES = [
   {
     // There is no feed; this is the public news page.
     id: "iea-news",
+    holdsDays: 180,
     feed: "https://www.iea.org/news",
     list: (html) =>
       [...html.matchAll(/<article>([\s\S]*?)<\/article>/g)]

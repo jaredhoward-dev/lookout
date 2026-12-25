@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { collectSource } from "./collect.mjs";
+import { chooseSources, collectSource } from "./collect.mjs";
 import { SOURCES } from "./sources.mjs";
 
 const source = (id) => SOURCES.find((entry) => entry.id === id);
@@ -316,4 +316,31 @@ test("adds up conflict deaths by country and by identified sides", () => {
   assert.doesNotMatch(text, /XXX/);
   assert.throws(() => conflict.extract(header.replace("best", "deaths") + "Clear,Mali,C - D,x,1,1,1\n"), /columns changed/);
   assert.throws(() => conflict.extract(header), /no events/);
+});
+
+const ids = (sources) => sources.map((entry) => entry.id);
+
+test("a daily run collects only the sources whose list reaches back under two weeks", () => {
+  assert.deepEqual(ids(chooseSources(SOURCES, { daily: true })), ["un-press", "eu-commission"]);
+  const sources = [{ id: "short", holdsDays: 13 }, { id: "edge", holdsDays: 14 }, { id: "unmeasured" }];
+  assert.deepEqual(ids(chooseSources(sources, { daily: true })), ["short"]);
+});
+
+test("a plain run collects every source, and a named run only that one", () => {
+  assert.deepEqual(chooseSources(SOURCES, {}), SOURCES);
+  assert.deepEqual(ids(chooseSources(SOURCES, { source: "un-press" })), ["un-press"]);
+  assert.throws(() => chooseSources(SOURCES, { source: "no-such-source" }), /unknown source; use one of: presidential-remarks, /);
+});
+
+test("refuses --daily together with --source", () => {
+  assert.throws(() => chooseSources(SOURCES, { daily: true, source: "un-press" }), /cannot be used together/);
+});
+
+test("a source's reach is a whole number of days, or left out where not measured", () => {
+  for (const { id, holdsDays } of SOURCES) {
+    if (holdsDays !== undefined) assert.ok(Number.isInteger(holdsDays) && holdsDays > 0, id);
+  }
+  assert.equal(source("un-press").holdsDays, 2);
+  assert.equal(source("eu-commission").holdsDays, 12);
+  assert.equal(source("presidential-actions").holdsDays, undefined);
 });

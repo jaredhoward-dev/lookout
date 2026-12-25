@@ -26,7 +26,7 @@
     "test:mobile": "bash scripts/test-mobile.sh",
     "test:scripts": "node scripts/check_root_scripts.mjs",
     "test:signals": "node --test scripts/signals/collect.test.mjs scripts/signals/form4.test.mjs scripts/signals/parse.test.mjs scripts/signals/search.test.mjs scripts/signals/score.test.mjs",
-    "//-- signals --": "Archive official speeches and government actions as text. Writes to ../lookout-private/archive unless --out or LOOKOUT_ARCHIVE says otherwise. See docs/signals.md.",
+    "//-- signals --": "Archive official speeches and government actions as text. Writes to ../lookout-private/archive unless --out or LOOKOUT_ARCHIVE says otherwise. signals:collect --daily takes only the sources with short lists. See docs/signals.md.",
     "signals:collect": "node scripts/signals/collect.mjs",
     "signals:search": "node scripts/signals/search.mjs",
     "signals:score": "node scripts/signals/score.mjs",
