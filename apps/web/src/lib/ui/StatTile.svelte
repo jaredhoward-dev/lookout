@@ -10,7 +10,7 @@
 
 <div class="stat">
 	<span class="label">{label}</span>
-	<span class="value tabular" class:positive={tone === 'positive'} class:negative={tone === 'negative'}
+	<span class={['value tabular', { positive: tone === 'positive', negative: tone === 'negative' }]}
 		>{value}</span
 	>
 </div>

@@ -24,7 +24,7 @@
 {#await load}
 	<p class="muted" role="status">Loading positions…</p>
 {:then positions}
-	{@const view = split(positions)}
+	{const view = $derived(split(positions))}
 
 	<section class="summary card">
 		<StatTile label="COST BASIS" value={formatMoney(view.summary.totalCostBasis)} />

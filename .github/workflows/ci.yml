@@ -34,15 +34,14 @@ env:
   # Pinned, not `channel: stable`. project-running was turned red by an
   # unrelated Flutter release publishing new lints mid-PR; a floating SDK
   # makes an upstream release arrive as a random failure rather than a
-  # deliberate bump. Keep in step with project-running's pin.
-  FLUTTER_VERSION: "3.47.0"
+  # deliberate bump. Keep in step with .tool-versions.
+  FLUTTER_VERSION: "3.50.4"
   # The Supabase CLI version the local stack + pgTAP suite are validated
   # against. Pinned for the same reason as Flutter. Must be new enough to
   # parse config.toml — 2.84.2 (project-running's pin) rejects the
   # `[local_smtp]` section this project's config uses, which older CLIs
   # spelled `[inbucket]`. Keep in step with the workstation's installed CLI.
-  SUPABASE_CLI_VERSION: "2.109.1"
-  NODE_VERSION: "22"
+  SUPABASE_CLI_VERSION: "3.8.0"
 
 jobs:
   # ---------------------------------------------------------------------
@@ -57,7 +56,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .tool-versions
       - name: Root package.json scripts resolve
         run: node scripts/check_root_scripts.mjs
       - name: CHECK constraints match their TypeScript unions
@@ -78,7 +77,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
-          deno-version: v2.x
+          deno-version-file: .tool-versions
       # Restore the module cache keyed on the committed lockfile so the
       # common case (lockfile unchanged) never touches the network.
       - name: Cache Deno dependencies
@@ -131,7 +130,7 @@ jobs:
         uses: ./.github/actions/start-supabase
       - name: Run pgTAP suite
         working-directory: apps/backend
-        run: supabase test db --local
+        run: supabase test db
 
   # ---------------------------------------------------------------------
   # Web: typecheck, unit tests, production build.
@@ -147,7 +146,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .tool-versions
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -167,7 +166,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.21.1
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -177,7 +176,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .tool-versions
       - name: Resolve packages
         working-directory: apps/mobile
         run: flutter pub get

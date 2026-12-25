@@ -20,7 +20,7 @@ resolution: workspace
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.12.2
+  sdk: ^3.13.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -31,12 +31,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  supabase_flutter: ^2.8.0
+  supabase_flutter: ^2.18.6
   intl: ^0.20.2
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
+  # Material left the Flutter SDK for this package; import it instead of
+  # package:flutter/material.dart, which is deprecated.
+  material_ui: ^1.14.0
 
 dev_dependencies:
   flutter_test:

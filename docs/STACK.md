@@ -23,7 +23,8 @@ repo (one subdir per project), never here.
   *Not yet scaffolded.*
 
 pnpm workspace for JS; Deno for edge functions; a native Dart `workspace:` for
-Flutter. Node `>=22`, Flutter 3.44+.
+Flutter. Node `>=22`, Flutter 3.47+. CI and `.tool-versions` pin the exact
+versions; the workflows read the Node and Deno pins from `.tool-versions`.
 
 **No melos.** With a single Dart package it orchestrates nothing `flutter test`
 doesn't already do. Reintroduce it when the web companion adds shared packages —
@@ -388,7 +389,7 @@ One env var chooses, and its absence chooses the local one:
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `AI_PROVIDER` | `ollama` | or `anthropic` |
-| `AI_MODEL` | `llama3.2` / `claude-opus-5` | per provider |
+| `AI_MODEL` | `llama3.2` / `claude-opus-5-6` | per provider |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434/v1` | OpenAI-compatible surface |
 | `ANTHROPIC_API_KEY` | — | **only** required when `AI_PROVIDER=anthropic` |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | rarely needed |
@@ -535,9 +536,10 @@ POST /functions/v1/deliver-alerts   → { claimed, delivered, alreadyDelivered, 
 ### Conventions and gotchas (quotes and alerts)
 
 - **`service_role` bypasses RLS but not grants, and this project grants it
-  nothing by default.** `config.toml` leaves `auto_expose_new_tables` unset (the
-  current Supabase default), under which new tables are exposed to *no* Data API
-  role — `anon`, `authenticated` and `service_role` alike. Every server-side
+  nothing by default.** The first migration (`20260819110000`) revokes the
+  default privileges, so new tables are exposed to *no* Data API role — `anon`,
+  `authenticated` and `service_role` alike. It is in the schema because the
+  Supabase CLI's own default reversed in v3. Every server-side
   table read needs an explicit `grant … to service_role` in the migration that
   creates the table. This was found the hard way: `import-transactions` had been
   unable to resolve an instrument, open a run, write a row or recompute since it

@@ -31,7 +31,7 @@ export const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1";
 export const DEFAULT_OLLAMA_MODEL = "llama3.2";
 
 export const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
-export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5";
+export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-6";
 export const ANTHROPIC_VERSION = "2023-06-01";
 
 export interface Usage {
