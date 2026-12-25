@@ -55,7 +55,7 @@ Checked 2026-12-23.
 
 | Source | What it gives | Delay |
 | --- | --- | --- |
-| [GovInfo, Compilation of Presidential Documents](https://www.govinfo.gov/rss/dcpd.xml) | Official transcripts of speeches and press exchanges | Weeks: a speech given 1 October was released 3 November |
+| [GovInfo, Compilation of Presidential Documents](https://www.govinfo.gov/rss/dcpd.xml) | Official transcripts of speeches and press exchanges | About two months, and growing: a speech given 1 October was released 3 November (33 days), one given 26 October was released 23 December (58 days). Measured 2026-12-25 |
 | [White House presidential actions](https://www.whitehouse.gov/presidential-actions/feed/) | Orders, proclamations and memoranda, full text | Not measured |
 | [Federal Register](https://www.federalregister.gov/developers/documentation/api/v1) | The legal record of the same actions | Not measured |
 | [Federal Reserve speeches](https://www.federalreserve.gov/feeds/speeches.xml) | Speeches on the economy and interest rates | Not measured |
@@ -104,7 +104,7 @@ holds only its latest 30 items, and the Federal Register is the permanent record
 **Left out:** Roll Call's Factba.se has transcripts sooner, but its
 [robots.txt](https://rollcall.com/robots.txt) blocks Anthropic's crawlers, so it is
 not collected. The White House remarks page linked to videos, not transcripts. For
-a speech from the last few weeks, use the official video or news coverage and label
+a speech from the last two months, use the official video or news coverage and label
 it as such in the brief.
 
 **Congress and courts, left out** (checked 2026-12-23):
