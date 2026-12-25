@@ -18,9 +18,10 @@ repo (one subdir per project), never here.
   stack on ports `54421`–`54429`.
 - **apps/mobile/** — Flutter (Android + iOS), Dart workspace member.
 - **apps/web/** — SvelteKit 3 (Svelte 5) static (`adapter-static`). Dev port `7777`.
-  See "The web app" at the end of this file.
-- **infra/** — Terraform: S3 + CloudFront + Route 53 + ACM + GitHub OIDC.
-  *Not yet scaffolded.*
+  See "The web app" below.
+- **infra/** — Terraform for the web app's static hosting: S3 + CloudFront + WAF +
+  Route 53 + ACM, a budget and a 5xx alarm, and the deploy policy for the GitHub
+  OIDC role. No compute. See `infra/README.md`.
 
 pnpm workspace for JS; Deno for edge functions; a native Dart `workspace:` for
 Flutter. Node `>=22`, Flutter 3.47+. CI and `.tool-versions` pin the exact
@@ -50,20 +51,29 @@ pnpm dev:down                # stop everything this project started
 pnpm setup:mobile            # resolve the Dart workspace
 pnpm dev:run:mobile          # run the Flutter app against the local stack
 
-pnpm test                    # everything
+pnpm test                    # backend, mobile, web and signals tests
 pnpm test:backend:unit       # deno tests (edge functions, ingest adapters)
 pnpm test:backend:db         # pgTAP (schema, FIFO derivation, RLS)
 pnpm test:mobile             # flutter test
 pnpm test:signals            # signal collector (offline)
-pnpm signals:collect         # archive new speeches and government actions
-pnpm check                   # typecheck edge functions + analyze/format Dart
+pnpm test:scripts            # the root scripts point at files that exist
+pnpm check                   # edge functions, paired unions, Dart, web
+pnpm check:unions            # CHECK constraints match their TypeScript unions
 pnpm gen:types               # regenerate database.types.ts from the live schema
+
+pnpm signals:collect         # archive new speeches and government actions
+pnpm signals:search          # search the archive
+pnpm signals:score           # score recorded predictions
 ```
+
+The web, AI and alert scripts are listed in their own sections below; the signal
+scripts' options are in `docs/signals.md`.
 
 ## First-time setup (after cloning)
 
-Local dev needs **no env setup** — the committed `.env.development` files point at
-the local stack, and the seed creates a working user.
+Local dev needs **no env setup** — the committed `apps/web/.env.development` points
+at the local stack, the dev scripts pass everything else, and the seed creates a
+working user.
 
 1. `pnpm install`
 2. `pnpm setup` (needs Docker)
@@ -271,7 +281,7 @@ supabase-js otherwise leaves the session in browser storage. Pages are keyed on
 user id and path, so no page component outlives its user or its holding. A new
 route needs a title in `src/lib/ui/page-title.ts`; a test fails without one.
 
-Two things JavaScript makes sharper than Dart did:
+Three things JavaScript makes sharper than Dart did:
 
 - **`URL().hostname` brackets an IPv6 host** (`[::1]`), where Dart's `Uri.host`
   does not. The gate strips them before comparing, or `::1` would silently stop
@@ -326,6 +336,7 @@ functions are served explicitly with `supabase functions serve`.
 Check this before assuming the import client is broken: a bare
 `curl -X POST http://127.0.0.1:54421/functions/v1/import-transactions` reproduces
 it without any app involved.
+
 ## The AI research assistant
 
 A **research assistant and journal, not a stock picker.** It is never asked to
@@ -433,6 +444,7 @@ pnpm dev:ai:pull      # ollama pull $AI_MODEL
 - **A digest is stored with its grounding.** `ai_digests.context` holds the exact
   payload the body was written from, so "why did it say that?" is answerable and
   re-opening a digest never silently re-runs the model against different data.
+
 ## Quotes and condition-based alerts
 
 The ledger says what you own and the thesis journal says why. This is the part
