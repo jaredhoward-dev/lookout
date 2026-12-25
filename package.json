@@ -2,7 +2,7 @@
   "name": "lookout",
   "version": "0.0.0",
   "private": true,
-  "packageManager": "pnpm@10.33.2",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": ">=22"
   },
@@ -25,10 +25,11 @@
     "test:backend:db": "pnpm -C apps/backend test:db",
     "test:mobile": "bash scripts/test-mobile.sh",
     "test:scripts": "node scripts/check_root_scripts.mjs",
-    "test:signals": "node --test scripts/signals/collect.test.mjs scripts/signals/parse.test.mjs scripts/signals/search.test.mjs",
+    "test:signals": "node --test scripts/signals/collect.test.mjs scripts/signals/form4.test.mjs scripts/signals/parse.test.mjs scripts/signals/search.test.mjs scripts/signals/score.test.mjs",
     "//-- signals --": "Archive official speeches and government actions as text. Writes to ../lookout-private/archive unless --out or LOOKOUT_ARCHIVE says otherwise. See docs/signals.md.",
     "signals:collect": "node scripts/signals/collect.mjs",
     "signals:search": "node scripts/signals/search.mjs",
+    "signals:score": "node scripts/signals/score.mjs",
     "//-- check --": "Typecheck and constraint-union drift guards.",
     "check": "pnpm run check:backend && pnpm run check:unions && pnpm run check:mobile && pnpm run check:web",
     "check:backend": "pnpm -C apps/backend check",

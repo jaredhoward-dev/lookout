@@ -31,7 +31,7 @@ export const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1";
 export const DEFAULT_OLLAMA_MODEL = "llama3.2";
 
 export const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
-export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5";
+export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-6";
 export const ANTHROPIC_VERSION = "2023-06-01";
 
 export interface Usage {
@@ -90,6 +90,37 @@ export class ModelNotInstalledError extends ProviderError {
   }
 }
 
+export type IncompleteReason = "truncated" | "refused" | "interrupted";
+
+const INCOMPLETE_DETAIL: Readonly<Record<IncompleteReason, string>> = {
+  truncated: "the model hit its output limit before finishing",
+  refused: "the model declined to finish the response",
+  interrupted: "the stream ended before the model finished",
+};
+
+/**
+ * The stream produced text but never reached a normal end.
+ *
+ * Raised rather than returned as a flag: the text already streamed reads like a
+ * whole digest, and a digest cut off before "your exit condition looks met" is
+ * wrong in a way nobody reading it can see. The token count is in the message
+ * because the call was still billed and nothing else records it.
+ */
+export class IncompleteResponseError extends ProviderError {
+  constructor(
+    providerId: ProviderId,
+    readonly reason: IncompleteReason,
+    stopReason: string | null,
+    outputTokens: number | null,
+  ) {
+    super(
+      `${providerId}: ${INCOMPLETE_DETAIL[reason]} ` +
+        `(stop reason: ${stopReason ?? "none"}, output tokens: ${outputTokens ?? "unknown"})`,
+    );
+    this.name = "IncompleteResponseError";
+  }
+}
+
 /** The environment does not describe a usable provider. */
 export class ProviderConfigError extends Error {
   constructor(message: string) {
@@ -107,6 +138,12 @@ export class ProviderConfigError extends Error {
  */
 export function modelNotInstalledMessage(model: string): string {
   return `the local model "${model}" is not installed on the Ollama host — run: ollama pull ${model}`;
+}
+
+/** A failure below HTTP — refused, reset, DNS — as the error callers already handle. */
+function transportFailure(providerId: ProviderId, error: unknown): ProviderError {
+  const detail = error instanceof Error ? error.message : String(error);
+  return new ProviderError(`${providerId} connection failed: ${detail}`);
 }
 
 async function upstreamFailure(
@@ -144,7 +181,7 @@ async function upstreamFailure(
  * Shared by both providers because it is byte plumbing, not policy — the two
  * differ in how they interpret a frame, and each owns that loop below.
  */
-async function* sseData(response: Response): AsyncGenerator<string> {
+async function* sseData(providerId: ProviderId, response: Response): AsyncGenerator<string> {
   if (response.body === null) throw new ProviderError("upstream returned no response body");
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -152,7 +189,9 @@ async function* sseData(response: Response): AsyncGenerator<string> {
 
   try {
     while (true) {
-      const { value, done } = await reader.read();
+      const { value, done } = await reader.read().catch((error) => {
+        throw transportFailure(providerId, error);
+      });
       if (done) break;
       buffer += value;
 
@@ -223,16 +262,34 @@ function streamFrom(
 interface AnthropicEvent {
   type?: string;
   message?: { usage?: { input_tokens?: number } };
-  delta?: { type?: string; text?: string };
+  delta?: { type?: string; text?: string; stop_reason?: string | null };
   usage?: { output_tokens?: number };
   error?: { message?: string };
+}
+
+function anthropicIncompleteReason(stopReason: string | null): IncompleteReason | null {
+  switch (stopReason) {
+    case "end_turn":
+    case "stop_sequence":
+      return null;
+    case "max_tokens":
+    case "model_context_window_exceeded":
+      return "truncated";
+    case "refusal":
+      return "refused";
+    default:
+      // No stop reason at all, or one a plain prose request should never get.
+      return "interrupted";
+  }
 }
 
 async function* anthropicEvents(
   response: Response,
   usage: MutableUsage,
 ): AsyncGenerator<string> {
-  for await (const data of sseData(response)) {
+  let stopReason: string | null = null;
+
+  for await (const data of sseData("anthropic", response)) {
     if (data === "") continue;
 
     let event: AnthropicEvent;
@@ -256,12 +313,18 @@ async function* anthropicEvents(
         if (typeof event.usage?.output_tokens === "number") {
           usage.outputTokens = event.usage.output_tokens;
         }
+        stopReason = event.delta?.stop_reason ?? stopReason;
         break;
       case "error":
         throw new ProviderError(
           `anthropic stream error: ${event.error?.message ?? "unspecified"}`,
         );
     }
+  }
+
+  const incomplete = anthropicIncompleteReason(stopReason);
+  if (incomplete !== null) {
+    throw new IncompleteResponseError("anthropic", incomplete, stopReason, usage.outputTokens);
   }
 }
 
@@ -305,6 +368,8 @@ export class AnthropicProvider implements Provider {
         messages: request.messages,
         stream: true,
       }),
+    }).catch((error) => {
+      throw transportFailure(this.id, error);
     });
 
     if (!response.ok) throw await upstreamFailure(this.id, this.model, response);
@@ -318,7 +383,7 @@ export class AnthropicProvider implements Provider {
 // ---------------------------------------------------------------------------
 
 interface OpenAiChunk {
-  choices?: Array<{ delta?: { content?: string | null } }>;
+  choices?: Array<{ delta?: { content?: string | null }; finish_reason?: string | null }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number };
   error?: { message?: string } | string;
 }
@@ -327,8 +392,15 @@ async function* openAiEvents(
   response: Response,
   usage: MutableUsage,
 ): AsyncGenerator<string> {
-  for await (const data of sseData(response)) {
-    if (data === "" || data === "[DONE]") continue;
+  let finishReason: string | null = null;
+  let done = false;
+
+  for await (const data of sseData("ollama", response)) {
+    if (data === "") continue;
+    if (data === "[DONE]") {
+      done = true;
+      continue;
+    }
 
     let chunk: OpenAiChunk;
     try {
@@ -354,6 +426,20 @@ async function* openAiEvents(
 
     const text = chunk.choices?.[0]?.delta?.content;
     if (typeof text === "string" && text !== "") yield text;
+    finishReason = chunk.choices?.[0]?.finish_reason ?? finishReason;
+  }
+
+  // Compatible servers differ on whether they send a finish reason, a [DONE], or
+  // both; either one marks a real end. Neither means the connection dropped.
+  const incomplete: IncompleteReason | null = finishReason === "length"
+    ? "truncated"
+    : finishReason === "content_filter"
+    ? "refused"
+    : finishReason === null && !done
+    ? "interrupted"
+    : null;
+  if (incomplete !== null) {
+    throw new IncompleteResponseError("ollama", incomplete, finishReason, usage.outputTokens);
   }
 }
 
@@ -404,6 +490,8 @@ export class OpenAiCompatibleProvider implements Provider {
           ...request.messages,
         ],
       }),
+    }).catch((error) => {
+      throw transportFailure(this.id, error);
     });
 
     if (!response.ok) throw await upstreamFailure(this.id, this.model, response);
@@ -446,7 +534,9 @@ export function providerFromEnv(env: AiEnv, fetchImpl: typeof fetch = fetch): Pr
     );
   }
 
-  const model = (env.AI_MODEL ?? "").trim();
+  // A blank line in an .env file (`OLLAMA_BASE_URL=`) means unset, not "".
+  const optional = (value: string | undefined) => (value ?? "").trim() || undefined;
+  const model = optional(env.AI_MODEL);
 
   if (id === "anthropic") {
     const apiKey = (env.ANTHROPIC_API_KEY ?? "").trim();
@@ -455,17 +545,24 @@ export function providerFromEnv(env: AiEnv, fetchImpl: typeof fetch = fetch): Pr
         "AI_PROVIDER=anthropic requires ANTHROPIC_API_KEY to be set",
       );
     }
+    // `fetch` rejects an unsendable header by quoting it — `Invalid header value:
+    // "<the key>"` — which would put a badly pasted key in the function logs.
+    if (!/^[\x21-\x7e]+$/.test(apiKey)) {
+      throw new ProviderConfigError(
+        "ANTHROPIC_API_KEY contains whitespace or non-ASCII characters; set it again",
+      );
+    }
     return new AnthropicProvider({
       apiKey,
-      model: model === "" ? undefined : model,
-      baseUrl: env.ANTHROPIC_BASE_URL,
+      model,
+      baseUrl: optional(env.ANTHROPIC_BASE_URL),
       fetchImpl,
     });
   }
 
   return new OpenAiCompatibleProvider({
-    model: model === "" ? undefined : model,
-    baseUrl: env.OLLAMA_BASE_URL,
+    model,
+    baseUrl: optional(env.OLLAMA_BASE_URL),
     fetchImpl,
   });
 }

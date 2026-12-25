@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { supersedeThesis } from '#lib/portfolio/repository.ts';
 	import type { Thesis } from './models';
 
@@ -30,6 +30,10 @@
 	let conviction = $state(untrack(() => current?.conviction ?? 3));
 	let saving = $state(false);
 	let error = $state<string | null>(null);
+
+	// The button that opened this form is gone, so focus would fall to the page.
+	let rationaleField: HTMLTextAreaElement;
+	onMount(() => rationaleField.focus());
 
 	const revising = $derived(current !== null);
 
@@ -74,7 +78,13 @@
 
 	<div class="field">
 		<label for="rationale">Why do you own this?</label>
-		<textarea id="rationale" rows="5" bind:value={rationale} required></textarea>
+		<textarea
+			id="rationale"
+			rows="5"
+			bind:this={rationaleField}
+			bind:value={rationale}
+			required
+		></textarea>
 	</div>
 
 	<div class="field">

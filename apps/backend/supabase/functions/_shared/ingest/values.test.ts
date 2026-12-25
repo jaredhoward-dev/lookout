@@ -64,3 +64,19 @@ Deno.test("parseSplitRatio returns null when no ratio is present", () => {
   assertEquals(parseSplitRatio("Stock split"), null);
   assertEquals(parseSplitRatio(""), null);
 });
+
+Deno.test("parseSplitRatio does not read a date as a ratio", () => {
+  assertEquals(parseSplitRatio("Split effective 6/1/2026, 4 for 1"), 4);
+  assertEquals(parseSplitRatio("Split effective 2026-06-01, 4:1"), 4);
+  assertEquals(parseSplitRatio("Stock split 6/1/2026"), null);
+});
+
+Deno.test("parseSplitRatio does not read the tail of a grouped number", () => {
+  assertEquals(parseSplitRatio("1,500 for 1 stock split"), null);
+});
+
+Deno.test("parseSplitRatio refuses prose that contradicts itself", () => {
+  // "8:1 reverse" usually means 1-for-8; applying 8 would be off by 64x.
+  assertEquals(parseSplitRatio("8:1 reverse split"), null);
+  assertEquals(parseSplitRatio("2 for 1, then 3 for 1"), null);
+});

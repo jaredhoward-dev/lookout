@@ -5,7 +5,7 @@
 -- until something tried to run. These assertions are the tripwire — a new table
 -- reachable from an edge function fails here rather than in production.
 begin;
-select plan(14);
+select plan(15);
 
 -- --- what the ingest path needs -------------------------------------------
 select ok(has_table_privilege('service_role', 'instruments', 'select'),
@@ -47,6 +47,17 @@ select ok(not has_table_privilege('service_role', 'transactions', 'delete'),
 -- anon must never reach the ledger at any privilege level.
 select ok(not has_table_privilege('anon', 'transactions', 'select'),
   'anon holds no privilege on the ledger');
+
+-- The rule every assertion above rests on: a table nobody wrote a GRANT for is
+-- unreachable. Pinned because it once came from a CLI default that reversed.
+select is_empty(
+  $$select d.defaclobjtype, a.grantee::regrole::text, a.privilege_type
+      from pg_default_acl d
+      cross join lateral aclexplode(d.defaclacl) a
+     where d.defaclnamespace = 'public'::regnamespace
+       and d.defaclrole = 'postgres'::regrole
+       and a.grantee in ('anon'::regrole, 'authenticated'::regrole, 'service_role'::regrole)$$,
+  'new objects in public grant nothing to the Data API roles');
 
 select * from finish();
 rollback;

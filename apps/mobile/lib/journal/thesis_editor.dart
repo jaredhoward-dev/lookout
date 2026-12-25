@@ -1,22 +1,26 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../portfolio/portfolio_repository.dart';
 import 'models.dart';
 
-/// Writes or revises a thesis. Returns true if something was saved.
+/// Writes or revises a thesis.
+///
+/// [onSaved] runs once the write lands, which can be after the user has already
+/// dismissed the sheet, so it is a callback rather than the sheet's result.
 ///
 /// Revising deliberately starts from a blank rationale rather than pre-filling
 /// the old one: this writes a NEW thesis and stamps the old, and pre-filling
 /// invites editing history rather than recording a change of mind. The entry and
 /// exit conditions do carry over, since those are usually still what you meant.
-Future<bool?> showThesisEditor({
+Future<void> showThesisEditor({
   required BuildContext context,
   required PortfolioRepository repository,
   required String instrumentId,
   required String symbol,
+  required VoidCallback onSaved,
   Thesis? current,
 }) {
-  return showModalBottomSheet<bool>(
+  return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (context) => Padding(
@@ -27,6 +31,7 @@ Future<bool?> showThesisEditor({
         repository: repository,
         instrumentId: instrumentId,
         symbol: symbol,
+        onSaved: onSaved,
         current: current,
       ),
     ),
@@ -38,12 +43,14 @@ class _ThesisEditor extends StatefulWidget {
     required this.repository,
     required this.instrumentId,
     required this.symbol,
+    required this.onSaved,
     this.current,
   });
 
   final PortfolioRepository repository;
   final String instrumentId;
   final String symbol;
+  final VoidCallback onSaved;
   final Thesis? current;
 
   @override
@@ -76,6 +83,9 @@ class _ThesisEditorState extends State<_ThesisEditor> {
   }
 
   Future<void> _save() async {
+    // The button only disables on the next frame, so a double tap gets here.
+    if (_saving) return;
+
     final rationale = _rationale.text.trim();
     if (rationale.isEmpty) {
       setState(() => _error = 'A thesis needs a rationale.');
@@ -87,6 +97,13 @@ class _ThesisEditorState extends State<_ThesisEditor> {
       _error = null;
     });
 
+    // Whether the sheet is still the top route is asked of the route itself. The
+    // sheet stays mounted while it animates away, and popping then would close
+    // the screen underneath.
+    final route = ModalRoute.of(context)!;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final onSaved = widget.onSaved;
     try {
       await widget.repository.supersedeThesis(
         instrumentId: widget.instrumentId,
@@ -95,9 +112,16 @@ class _ThesisEditorState extends State<_ThesisEditor> {
         exitConditions: _blankToNull(_exit.text),
         conviction: _conviction,
       );
-      if (mounted) Navigator.of(context).pop(true);
+      if (route.isCurrent) navigator.pop();
+      onSaved();
     } catch (_) {
-      if (mounted) {
+      if (!mounted || !route.isCurrent) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text("Couldn't save your thesis. Please write it again."),
+          ),
+        );
+      } else {
         setState(() {
           _saving = false;
           _error = "Couldn't save. Check your connection and try again.";
@@ -116,7 +140,14 @@ class _ThesisEditorState extends State<_ThesisEditor> {
     final revising = widget.current != null;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      // The sheet draws behind the system navigation bar; this inset is zero
+      // while the keyboard covers it.
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -172,6 +203,8 @@ class _ThesisEditorState extends State<_ThesisEditor> {
               max: 5,
               divisions: 4,
               label: '$_conviction',
+              semanticFormatterCallback: (value) =>
+                  'Conviction ${value.round()} of 5',
               onChanged: (value) => setState(() => _conviction = value.round()),
             ),
             if (_error != null) ...[
@@ -186,9 +219,7 @@ class _ThesisEditorState extends State<_ThesisEditor> {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton(
-                  onPressed: _saving
-                      ? null
-                      : () => Navigator.of(context).pop(false),
+                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
                   child: const Text('Cancel'),
                 ),
                 const SizedBox(width: 8),

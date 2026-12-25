@@ -111,3 +111,39 @@ Deno.test("a split without a readable ratio is skipped rather than guessed", () 
 Deno.test("an empty file yields nothing rather than throwing", () => {
   assertEquals(adapter.parse(""), { transactions: [], skipped: [] });
 });
+
+Deno.test("a split reported as a pair of rows is applied once", () => {
+  const rows = [
+    HEADER,
+    '"5/1/2026","5/1/2026","5/1/2026","TSLA","Tesla 4 for 1 stock split","SPL","30","",""',
+    '"5/1/2026","5/1/2026","5/1/2026","TSLA","Tesla 4 for 1 stock split","SPL","10","",""',
+  ].join("\n");
+
+  const { transactions, skipped } = adapter.parse(rows);
+  assertEquals(transactions.map((t) => t.quantity), [4]);
+  assertEquals(skipped.map((s) => s.reason), [
+    "second row of a split already read for TSLA on 2026-05-01",
+  ]);
+});
+
+Deno.test("a trade with neither a price nor an amount is skipped, not booked at zero", () => {
+  const rows = [
+    HEADER,
+    '"3/14/2026","","","AAPL","Apple Inc.","Buy","10","",""',
+    '"3/15/2026","","","AAPL","Apple Inc.","Sell","10","n/a","n/a"',
+  ].join("\n");
+
+  const { transactions, skipped } = adapter.parse(rows);
+  assertEquals(transactions, []);
+  assertEquals(skipped.map((s) => s.reason), [
+    "buy row with no readable price or amount",
+    "sell row with no readable price or amount",
+  ]);
+});
+
+Deno.test("a truncated file is refused whole rather than imported in part", () => {
+  const { transactions, skipped } = adapter.parse(SAMPLE + '"6/1/2026","6/1');
+  assertEquals(transactions, []);
+  assertEquals(skipped.length, 1);
+  assertEquals(skipped[0].row, 0);
+});

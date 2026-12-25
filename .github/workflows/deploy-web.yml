@@ -105,9 +105,9 @@ jobs:
       # an action just to install one binary is not worth the supply-chain edge.
       - name: Install the Supabase CLI
         env:
-          SUPABASE_VERSION: '2.109.1'
+          SUPABASE_VERSION: '3.8.0'
           # From the release's checksums.txt; change it with the version.
-          SUPABASE_SHA256: 36d87b7fe6b4bcfe89ac47a4354e526cff22480224de426d7b370f6934556976
+          SUPABASE_SHA256: 2400039a779e802bd6b347e153162b6bc22e9961d160e3fabe14d032a9dffc96
         run: |
           curl -fsSL -o /tmp/supabase.tar.gz \
             "https://github.com/supabase/cli/releases/download/v${SUPABASE_VERSION}/supabase_linux_amd64.tar.gz"
@@ -125,13 +125,15 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
-          supabase db push
+          # CLI v3 pushes to the local stack unless told otherwise, and refuses
+          # a hosted change without --yes. The approval is this job's environment.
+          supabase db push --remote --yes
 
       - name: Deploy edge functions
         working-directory: apps/backend
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: supabase functions deploy --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
+        run: supabase functions deploy --remote="${{ vars.SUPABASE_PROJECT_REF }}" --yes
 
   deploy-frontend:
     name: Deploy web to S3 + CloudFront
@@ -153,7 +155,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .tool-versions
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile

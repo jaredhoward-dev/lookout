@@ -23,8 +23,12 @@ import type { Provider, ProviderId, Usage } from "./providers.ts";
 import type { DigestStore } from "./store.ts";
 import type { DigestKind } from "./types.ts";
 
-/** A digest is prose read on a phone, not an essay. */
-export const DEFAULT_MAX_TOKENS = 2048;
+/**
+ * The per-call output ceiling — a spend limit, not a length target; the prompt
+ * asks for brevity. Current Claude models think by default and thinking counts
+ * against this, so a ceiling sized to the prose alone cuts the prose off.
+ */
+export const DEFAULT_MAX_TOKENS = 8192;
 
 export interface DigestConfig {
   kind: DigestKind;

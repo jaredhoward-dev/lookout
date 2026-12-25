@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The debug and profile manifests add this for tooling; release builds
+         only get what is declared here, and every screen reads from Supabase. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Lookout"
         android:name="${applicationName}"

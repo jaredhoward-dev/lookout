@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatMoney, formatShares, formatSignedMoney } from '#lib/core/formatting.ts';
+	import { formatMoney, formatShares, formatSignedMoney, moneyTone } from '#lib/core/formatting.ts';
 	import { type Position } from '#lib/portfolio/models.ts';
 	import { fetchPositions } from '#lib/portfolio/repository.ts';
 	import { partition, summarize } from '#lib/portfolio/summary.ts';
@@ -14,12 +14,6 @@
 		load = fetchPositions();
 	}
 
-	function tone(value: number): 'positive' | 'negative' | null {
-		if (value > 0) return 'positive';
-		if (value < 0) return 'negative';
-		return null;
-	}
-
 	function split(positions: Position[]) {
 		return { ...partition(positions), summary: summarize(positions) };
 	}
@@ -28,16 +22,16 @@
 <h1>Portfolio</h1>
 
 {#await load}
-	<p class="muted">Loading positions…</p>
+	<p class="muted" role="status">Loading positions…</p>
 {:then positions}
-	{@const view = split(positions)}
+	{const view = $derived(split(positions))}
 
 	<section class="summary card">
 		<StatTile label="COST BASIS" value={formatMoney(view.summary.totalCostBasis)} />
 		<StatTile
 			label="REALIZED"
 			value={formatSignedMoney(view.summary.totalRealizedPl)}
-			tone={tone(view.summary.totalRealizedPl)}
+			tone={moneyTone(view.summary.totalRealizedPl)}
 		/>
 		<StatTile label="HOLDINGS" value={String(view.summary.openCount)} />
 	</section>
@@ -83,7 +77,7 @@
 					<span class="amounts">
 						<span class="tabular">{formatMoney(position.costBasis)}</span>
 						{#if position.realizedPl !== 0}
-							<span class="tabular sub {tone(position.realizedPl)}">
+							<span class="tabular sub {moneyTone(position.realizedPl)}">
 								{formatSignedMoney(position.realizedPl)}
 							</span>
 						{/if}
@@ -129,6 +123,11 @@
 
 	.rows a:hover {
 		background: var(--bg);
+	}
+
+	/* .rows clips its overflow, so an outline drawn outside the link is cut off. */
+	.rows a:focus-visible {
+		outline-offset: -2px;
 	}
 
 	.symbol,

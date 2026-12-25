@@ -13,6 +13,10 @@ class FakeStore implements AlertJobStore {
   readonly finished: Array<{ id: number; status: string; error?: string }> = [];
   readonly deferred: Array<{ id: number; delay: number; error?: string }> = [];
 
+  /** When set, the matching call rejects with this message. */
+  loadError: string | null = null;
+  stampError: string | null = null;
+
   /** Jobs handed out, in order, per queue kind. */
   queue: ClaimedJob[] = [];
   /** null models "the event no longer exists". */
@@ -35,12 +39,18 @@ class FakeStore implements AlertJobStore {
 
   loadDelivery(alertEventId: string, channel: AlertChannel): Promise<AlertDelivery | null> {
     this.calls.push("loadDelivery");
+    if (this.loadError !== null) {
+      const message = this.loadError;
+      this.loadError = null;
+      return Promise.reject(new Error(message));
+    }
     if (this.delivery === null) return Promise.resolve(null);
     return Promise.resolve({ ...this.delivery, alertEventId, channel });
   }
 
   stampDelivered(eventId: string, channel: AlertChannel): Promise<void> {
     this.calls.push("stampDelivered");
+    if (this.stampError !== null) return Promise.reject(new Error(this.stampError));
     this.stamped.push({ eventId, channel });
     return Promise.resolve();
   }
@@ -219,4 +229,43 @@ Deno.test("maxJobs bounds one pass so an invocation cannot run forever", async (
 
   assertEquals(result.claimed, 2);
   assertEquals(store.queue.length, 1);
+});
+
+Deno.test("a failed event read defers that job and the pass carries on", async () => {
+  const store = new FakeStore();
+  store.queue = [job(1, "alert_push"), job(2, "alert_push")];
+  store.loadError = "loading an alert delivery: 503";
+
+  const result = await runDeliveryPass(store, [new FakeSender("push", true)], { workerId: "w1" });
+
+  // Job 1 is back on the queue rather than stranded in `running`.
+  assertEquals(store.deferred.map((d) => d.id), [1]);
+  assertEquals(store.deferred[0].error, "loading an alert delivery: 503");
+  assertEquals(store.finished.map((f) => f.id), [2]);
+  assertEquals(result.deferred, 1);
+  assertEquals(result.delivered, 1);
+});
+
+Deno.test("a delivered alert whose stamp fails is closed, never re-queued for a second send", async () => {
+  const store = new FakeStore();
+  store.queue = [job(1, "alert_push"), job(2, "alert_push")];
+  store.stampError = "stamping an alert delivery: 503";
+  const push = new FakeSender("push", true);
+
+  const result = await runDeliveryPass(store, [push], { workerId: "w1" });
+
+  assertEquals(store.deferred, []);
+  assertEquals(store.finished.map((f) => [f.id, f.status]), [[1, "done"], [2, "done"]]);
+  assert(store.finished[0].error?.includes("stamping an alert delivery: 503"));
+  assertEquals(result.delivered, 2);
+});
+
+Deno.test("each retry waits longer, so an outage outlasts minutes, not the attempt budget", async () => {
+  const store = new FakeStore();
+  store.queue = [1, 2, 3, 4].map((attempts) => ({ ...job(attempts, "alert_push"), attempts }));
+  const push = new FakeSender("push", true, { delivered: false, reason: "503" });
+
+  await runDeliveryPass(store, [push], { workerId: "w1" });
+
+  assertEquals(store.deferred.map((d) => d.delay), [300, 1_200, 4_800, 19_200]);
 });
