@@ -1,5 +1,6 @@
 terraform {
-  required_version = "~> 1.6"
+  # 1.10 is the first release whose S3 backend knows `use_lockfile`.
+  required_version = "~> 1.10"
 
   # Partial backend config — the bucket name embeds the account ID, which
   # this template doesn't know at apply time (the cross-project bootstrap
