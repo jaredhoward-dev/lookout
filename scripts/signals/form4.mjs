@@ -2,7 +2,7 @@
  * SEC Form 4: company insiders reporting trades in their own company's shares.
  *
  * Off until two environment variables are set:
- *   LOOKOUT_SEC_CONTACT    "Name name@example.com", sent to the SEC as the User-Agent
+ *   SEC_USER_AGENT         "Name name@example.com", sent to the SEC as the User-Agent
  *   LOOKOUT_SEC_COMPANIES  the companies to follow, as SEC company numbers (CIKs)
  *
  * The contact is sent only to sec.gov over https, redirects included. It is never
@@ -311,16 +311,16 @@ export function form4Source(clock = systemClock) {
   return {
     id: "insider-trades",
     async open({ env, fetchImpl }) {
-      const contact = env.LOOKOUT_SEC_CONTACT?.trim();
+      const contact = env.SEC_USER_AGENT?.trim();
       const companies = [...new Set((env.LOOKOUT_SEC_COMPANIES ?? "").split(/[\s,]+/).filter(Boolean))];
       const missing = [
-        !contact && "LOOKOUT_SEC_CONTACT",
+        !contact && "SEC_USER_AGENT",
         companies.length === 0 && "LOOKOUT_SEC_COMPANIES",
       ].filter(Boolean);
       if (missing.length > 0) return { notConfigured: `set ${missing.join(" and ")}; see docs/signals.md` };
       // Checked here because fetch would quote a bad header value in its error.
       if (!/^[\x20-\x7e]+$/.test(contact) || !/[^\s@]@[^\s@]+\.[^\s@]/.test(contact)) {
-        throw new Error("LOOKOUT_SEC_CONTACT must be plain text that includes an email address");
+        throw new Error("SEC_USER_AGENT must be plain text that includes an email address");
       }
       const wrong = companies.filter((cik) => !/^\d{1,10}$/.test(cik));
       // Not quoted back: the contact may have been put in the wrong variable.

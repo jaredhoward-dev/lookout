@@ -151,12 +151,15 @@ environment, never in a committed file:
 
 | Variable | Holds |
 | --- | --- |
-| `LOOKOUT_SEC_CONTACT` | A name and email, such as `Example Name name@example.com`. The SEC asks automated readers to [declare one](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) as the User-Agent |
+| `SEC_USER_AGENT` | A name and email, such as `Example Name name@example.com`. The SEC asks automated readers to [declare one](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) as the User-Agent |
 | `LOOKOUT_SEC_COMPANIES` | The companies to follow, as [CIK numbers](https://www.sec.gov/search-filings/cik-lookup) separated by commas |
 
 - **Until both are set** the source makes no request. A full run prints `NOT CONFIGURED`
   and still succeeds; `--source insider-trades` exits 1. A bad value always fails.
 - **The contact** goes only to sec.gov, and is never logged or saved.
+- **`SEC_USER_AGENT` has no `LOOKOUT_` prefix on purpose:** it is the name other tools that
+  read SEC data use, so one machine sets the contact once. It was `LOOKOUT_SEC_CONTACT`
+  until 2026-12-30; the old name is no longer read.
 - **A list of companies, not every filing:** filings for the whole market would bury the
   few that matter. The list stays out of this public repo because it can show what
   somebody owns. Each run looks back one year, which is as far as the SEC's list of
