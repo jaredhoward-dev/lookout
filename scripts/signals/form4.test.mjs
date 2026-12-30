@@ -9,7 +9,7 @@ import { collectSource, runFailed } from "./collect.mjs";
 import { form4Source, parseForm4, renderForm4 } from "./form4.mjs";
 
 const CONTACT = "Example Reader reader@example.com";
-const ENV = { LOOKOUT_SEC_CONTACT: CONTACT, LOOKOUT_SEC_COMPANIES: "1234" };
+const ENV = { SEC_USER_AGENT: CONTACT, LOOKOUT_SEC_COMPANIES: "1234" };
 const LIST = "https://data.sec.gov/submissions/CIK0000001234.json";
 const FOLDER = "https://www.sec.gov/Archives/edgar/data/1234";
 
@@ -167,9 +167,9 @@ const documentOf = (accession) => `${FOLDER}/${accession.replaceAll("-", "")}/do
 
 test("without settings it makes no request, is reported, and fails only when named", async () => {
   for (const [env, missing] of [
-    [{}, /LOOKOUT_SEC_CONTACT and LOOKOUT_SEC_COMPANIES/],
-    [{ LOOKOUT_SEC_COMPANIES: "1234" }, /set LOOKOUT_SEC_CONTACT;/],
-    [{ LOOKOUT_SEC_CONTACT: CONTACT }, /set LOOKOUT_SEC_COMPANIES;/],
+    [{}, /SEC_USER_AGENT and LOOKOUT_SEC_COMPANIES/],
+    [{ LOOKOUT_SEC_COMPANIES: "1234" }, /set SEC_USER_AGENT;/],
+    [{ SEC_USER_AGENT: CONTACT }, /set LOOKOUT_SEC_COMPANIES;/],
   ]) {
     const web = sec({});
     const result = await collectSource(web.source, { out, env, fetchImpl: web.fetchImpl });
@@ -183,7 +183,7 @@ test("without settings it makes no request, is reported, and fails only when nam
 
 test("the command says a named source is not configured and exits 1", () => {
   const env = { ...process.env };
-  delete env.LOOKOUT_SEC_CONTACT;
+  delete env.SEC_USER_AGENT;
   delete env.LOOKOUT_SEC_COMPANIES;
   const script = fileURLToPath(new URL("./collect.mjs", import.meta.url));
   const run = spawnSync(process.execPath, [script, "--source", "insider-trades", "--out", out], { env, encoding: "utf8" });
@@ -193,8 +193,8 @@ test("the command says a named source is not configured and exits 1", () => {
 
 test("a bad setting is a failure that does not repeat the value", async () => {
   for (const env of [
-    { ...ENV, LOOKOUT_SEC_CONTACT: "secretname" },
-    { ...ENV, LOOKOUT_SEC_CONTACT: "secretname a@example.com\nx: y" },
+    { ...ENV, SEC_USER_AGENT: "secretname" },
+    { ...ENV, SEC_USER_AGENT: "secretname a@example.com\nx: y" },
     { ...ENV, LOOKOUT_SEC_COMPANIES: "secretname@example.com" },
   ]) {
     const web = sec({});
